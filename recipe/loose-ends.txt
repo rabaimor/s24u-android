@@ -1,0 +1,8 @@
+# What Samsung's own programs ask for and find nowhere, under One UI either
+# (firmware S928BXXS6DZG1). The build stops only at what is not in this list.
+/lib64/lib_SamsungRec_08020.so asks for 5 functions, the first _ZTVN10__cxxabiv117__class_type_infoE
+/lib64/lib_SoundAlive_3DPosition_ver202.so asks for 5 functions, the first _ZTVN10__cxxabiv117__class_type_infoE
+/lib64/lib_SoundAlive_AlbumArt_ver105.so asks for 5 functions, the first _ZTVN10__cxxabiv117__class_type_infoE
+/lib64/lib_SoundAlive_play_plus_ver800.so asks for 5 functions, the first _ZTVN10__cxxabiv117__class_type_infoE
+/lib64/lib_SoundBooster_ver2000.so asks for 44 functions, the first _ZTVN10__cxxabiv117__class_type_infoE
+/lib64/liblogProcessingEngine_unihal.so asks for 1 functions, the first _ZNSt3__122__libcpp_verbose_abortEPKcz

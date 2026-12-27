@@ -1,0 +1,99 @@
+#!/usr/bin/env -S python3 -I -B
+"""What on the running phone is not in the recipe?
+
+  ./compare <finished folder> [serial]
+
+Reads every file of the phone's system as root, over adb, and holds it against
+the folder's files.txt: what was changed, added or removed on the phone since
+the image was built. Each line belongs into recipe/, or it is lost with the
+next image. Only reads; nothing is written to the phone."""
+import os
+import re
+import shlex
+import stat
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "lib"))
+from common import HERE, Stop, config
+
+# Each entry of the file system "/" stands on, as: kind, then its fields, the
+# path last. Whatever is mounted over a folder is another file system and left out.
+LIST = r"""
+cd / || exit 3
+root=$(stat -c %d /)
+find / -xdev -exec stat -c 'E %d %f %u %g %s %C %n' {} + 2>/dev/null | grep "^E $root "
+find / -xdev -type l -exec sh -c 'for l; do printf "L %s\t%s\n" "$l" "$(readlink "$l")"; done' _ {} + 2>/dev/null
+find / -xdev -type f -exec sha256sum {} + 2>/dev/null | sed 's/^/H /'
+echo "END $(id -u)"
+"""
+# made by the running system itself, or a place others are mounted on
+OWN = re.compile(r"^/(lost\+found|proc|sys|dev|data|mnt|storage|metadata|apex|linkerconfig|config|acct|debug_ramdisk|second_stage_resources)(/|$)")
+
+
+def ours(folder):
+    out = {}
+    with open(os.path.join(folder, "files.txt")) as f:
+        for line in f:
+            mode, uid, gid, _, size, _, digest, labels, path = line.rstrip("\n").split(" ", 8)
+            label = re.search(r"security\.selinux=([0-9a-f]+)", labels)
+            label = bytes.fromhex(label.group(1)).rstrip(b"\0").decode() if label else "?"
+            out[path] = {"mode": int(mode, 8), "owner": f"{uid}:{gid}", "label": label, "content": digest}
+    return out
+
+
+def phone(command):
+    import hashlib
+    r = subprocess.run(command, input=LIST, stdout=subprocess.PIPE, text=True, errors="replace")
+    lines = r.stdout.split("\n")
+    end = [x for x in lines if x.startswith("END ")]
+    if not end:
+        raise Stop("the phone's list broke off; is it on the cable, and may adb's shell become root?")
+    if end[0].strip() != "END 0":
+        raise Stop("that shell is not root, so some files can't be read")
+    out = {}
+    for x in lines:
+        if x.startswith("E "):
+            _, _, mode, uid, gid, _, label, path = x.split(" ", 7)
+            out[path] = {"mode": int(mode, 16), "owner": f"{uid}:{gid}", "label": label, "content": "-"}
+    for x in lines:
+        if x.startswith("H "):
+            digest, path = x[2:66], x[68:]
+            if path in out:
+                out[path]["content"] = digest
+        elif x.startswith("L "):
+            path, _, target = x[2:].partition("\t")
+            if path in out:
+                out[path]["content"] = hashlib.sha256(target.encode()).hexdigest()
+    return out
+
+
+def differences(a, b):
+    """a: the recipe's, b: the phone's"""
+    for path in sorted(a.keys() | b.keys()):
+        if OWN.match(path):
+            continue
+        if path not in b:
+            yield f"gone     {path}"
+        elif path not in a:
+            yield f"added    {path}"
+        elif what := [k for k in ("content", "mode", "owner", "label") if a[path][k] != b[path][k]
+                      and not (k == "content" and stat.S_ISDIR(a[path]["mode"]))]:
+            yield f"changed  {path}  ({', '.join(what)})"
+
+
+def main():
+    if len(sys.argv) not in (2, 3) or sys.argv[1].startswith("-"):
+        sys.exit(__doc__)
+    adb = shlex.split(config(os.path.join(HERE, "config")).get("ADB") or "adb")
+    serial = ["-s", sys.argv[2]] if len(sys.argv) == 3 else []
+    found = list(differences(ours(sys.argv[1]), phone([*adb, *serial, "shell", "-T", "su", "-c", "sh"])))
+    print("\n".join(found) if found else "nothing: the phone is what the recipe makes")
+    print(f"{len(found)} differences")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Stop as stop:
+        sys.exit(f"STOP: {stop}")

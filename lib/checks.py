@@ -1,0 +1,211 @@
+"""What a new image must pass before it counts as finished.
+
+Each check answers a question the first start would otherwise answer on the
+phone. One BAD, and the build leaves no finished folder."""
+import json
+import os
+import re
+import subprocess
+
+import bootimg
+import elf
+import image as recipe
+import kernel
+from common import HERE
+
+# where init looks for settings, in its order; a later file wins (system/core/init/property_service.cpp)
+SETTINGS = (("google", "/system/build.prop"), ("google", "/system/system_ext/etc/build.prop"),
+            ("vendor", "/default.prop"), ("vendor", "/build.prop"), ("odm", "/etc/build.prop"),
+            ("google", "/system/product/etc/build.prop"))
+
+
+class Report:
+    def __init__(self):
+        self.lines, self.bad = [], 0
+
+    def ok(self, good, text):
+        self.bad += not good
+        self.lines.append(("ok   " if good else "BAD  ") + text)
+        print("   " + self.lines[-1], flush=True)
+
+    def note(self, text):
+        self.lines.append("     " + text)
+        print("   " + self.lines[-1], flush=True)
+
+
+def fits(google, samsung, report):
+    """Does Google's side still carry what a vendor side of Android 14 needs?"""
+    version = samsung.read("vendor", "/etc/selinux/plat_sepolicy_vers.txt").decode().strip()
+    report.ok(google.exists(f"/system/etc/selinux/mapping/{version}.cil"), f"the policy still knows vendor's version, {version}")
+    vndk = re.search(rb"^ro\.vndk\.version=(\d+)", samsung.read("vendor", "/build.prop"), re.M).group(1).decode()
+    report.ok(google.exists(f"/system/system_ext/apex/com.android.vndk.v{vndk}.apex"), f"the old libraries for vendor are there, VNDK {vndk}")
+    report.ok(google.exists("/system/system_ext/bin/hwservicemanager") and google.exists("/system/system_ext/etc/init/hwservicemanager.rc"),
+              "the old service manager, HIDL's, still starts")
+    levels = {m.decode() for n in samsung.ls("vendor", "/etc/vintf")
+              for m in re.findall(rb'<manifest[^>]*target-level="(\d+)"', samsung.read("vendor", "/etc/vintf/" + n))}
+    report.ok(bool(levels) and all(google.exists(f"/system/etc/vintf/compatibility_matrix.{x}.xml") for x in levels),
+              f"vendor's level, {', '.join(sorted(levels))}, is still supported")
+    devices = google.read("/system/etc/ueventd.rc").decode()
+    report.ok("import /vendor/etc/ueventd.rc" in devices and "import /odm/etc/ueventd.rc" in devices, "Samsung's device rules are read")
+    skip = google.read("/system/system_ext/etc/init/config/skip_mount.cfg").decode().split("\n")
+    report.ok("/product" in skip and "/system_ext" in skip, "Samsung's product and system_ext are skipped at the start")
+    report.ok(re.search(rb"^system\s+/system\s+ext4\s", samsung.read("vendor", "/etc/fstab.qcom"), re.M) is not None,
+              "Samsung's fstab takes a system on ext4")
+
+
+def recovery(samsung, report):
+    """Samsung's own recovery must not come back over yours: s24u.rc stops the one service that writes it."""
+    stopped = re.findall(rb"^\s+stop (\S+)", recipe.recipe("s24u.rc"), re.M)
+    writers = []
+    for folder in ("/etc/init", "/etc/init/hw"):
+        for name in samsung.ls("vendor", folder):
+            if not name.endswith(".rc"):
+                continue
+            text = samsung.read("vendor", f"{folder}/{name}")
+            writers += re.findall(rb"^service (\S+) .*install-recovery", text, re.M)
+            writers += [b"?" + name.encode()] if re.search(rb"by-name/recovery", text) else []
+    report.ok(sorted(set(writers)) == sorted(stopped), f"what writes the recovery at a start, {b', '.join(writers).decode() or 'nothing'}, is stopped")
+
+
+def settings(google, samsung, report):
+    """Do our settings hold once init has read every file?"""
+    value, where = {}, {}
+    for side, path in SETTINGS:
+        body = (google.read(path) if side == "google" else samsung.read(side, path)) or b""
+        for line in body.decode("utf-8", "replace").split("\n"):
+            key, eq, v = line.strip().partition("=")
+            if eq and not key.startswith("#"):
+                value[key.rstrip("?")], where[key.rstrip("?")] = v, path
+    ours = google.read("/system/product/etc/build.prop").decode().split("# s24u:", 1)[1]
+    ours = dict(x.split("=", 1) for x in ours.split("\n") if "=" in x and not x.startswith("#"))
+    lost = [k for k, v in ours.items() if value.get(k) != v]
+    report.ok(bool(ours) and not lost, f"{len(ours)} settings of ours hold over Samsung's" + (": lost " + ", ".join(lost) if lost else ""))
+    report.note(f"adb: ro.adb.secure={value.get('ro.adb.secure')}, persist.sys.usb.config={value.get('persist.sys.usb.config')}")
+
+
+def features(google, samsung, report):
+    """The features we name: does somebody name them already?"""
+    ours = set(re.findall(rb'<feature name="([^"]+)"', recipe.recipe("s24u.xml")))
+    theirs = set()
+    for path in ("/system/etc/permissions", "/system/system_ext/etc/permissions", "/system/product/etc/permissions"):
+        if google.exists(path):
+            for name, _ in google.listdir(google.look(path)):
+                if name.endswith(".xml") and name != "s24u.xml":
+                    theirs |= set(re.findall(rb'<feature name="([^"]+)"', google.read(f"{path}/{name}")))
+    for name in samsung.ls("vendor", "/etc/permissions"):
+        theirs |= set(re.findall(rb'<feature name="([^"]+)"', samsung.read("vendor", "/etc/permissions/" + name)))
+    report.ok(not ours & theirs, f"the {len(ours)} features we name are named by nobody else" + (": " + b", ".join(ours & theirs).decode() if ours & theirs else ""))
+
+
+def policy(google, samsung, secilc, work, report):
+    """Do the two sides' SELinux rules compile together, as init compiles them at the start?
+    Without that the phone doesn't start. The order is init's (system/core/init/selinux.cpp)."""
+    version = samsung.read("vendor", "/etc/selinux/plat_sepolicy_vers.txt").decode().strip()
+
+    def out(name, body):
+        path = os.path.join(work, name.replace("/", "_"))
+        with open(path, "wb") as f:
+            f.write(body)
+        return path
+
+    def files():
+        for part, prefix in (("system", "/system/etc/selinux/"), ("system_ext", "/system/system_ext/etc/selinux/"),
+                             ("product", "/system/product/etc/selinux/")):
+            for name in (f"{'plat' if part == 'system' else part}_sepolicy.cil", f"mapping/{version}.cil", f"mapping/{version}.compat.cil"):
+                if google.exists(prefix + name):
+                    yield part + "/" + name, out(part + "_" + name, google.read(prefix + name))
+
+    ours = dict(files())
+    first, second = ours.pop("system/plat_sepolicy.cil"), ours.pop(f"system/mapping/{version}.cil")
+    vendor = [out("vendor_" + n, samsung.read("vendor", "/etc/selinux/" + n)) for n in ("plat_pub_versioned.cil", "vendor_sepolicy.cil")]
+    odm = samsung.read("odm", "/etc/selinux/odm_sepolicy.cil")
+    vendor += [out("odm_sepolicy.cil", odm)] if odm else []
+    result = os.path.join(work, "policy")
+    r = subprocess.run([secilc, first, "-m", "-M", "true", "-G", "-N", "-c", "33", second, "-o", result, "-f", "/dev/null",
+                        *ours.values(), *vendor], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    good = r.returncode == 0 and os.path.getsize(result) > 1 << 20
+    report.ok(good, "the policy compiles with Samsung's vendor side" + ("" if good else ":\n" + "\n".join(r.stdout.splitlines()[:12])))
+
+
+PACKAGES = r"/apex/com\.android\.(vndk\.v34|runtime|i18n|os\.statsd|neuralnetworks|art|media|adbd|virt|resolv|tethering)\.c?apex$"
+
+
+def programs(google, samsung, report):
+    """Does every program of Samsung's find every library and function it asks for?
+    It may use its own libraries, the packed VNDK, and what Google lends to vendors, "llndk"."""
+    with open(samsung.path("vendor-elf.json")) as f:
+        theirs = json.load(f)
+
+    def scan(e, path):
+        try:
+            r = elf.scan(e.read(path))
+        except (ValueError, IndexError, KeyError):
+            return None
+        return set(r["defs"]) if r and r["bits"] == 64 else None
+
+    paths = [p for p, _ in google.find(r"^/system/(lib64/|apex/|system_ext/apex/|etc/llndk|product/|system_ext/etc/llndk)|llndk\.libraries")]
+    lent = set(google.read(next(p for p in paths if re.search(r"etc/llndk\.libraries.*\.txt$", p))).decode().split())
+    system = {}
+    for p in paths:
+        if re.search(r"^/system/lib64/(bootstrap/)?[^/]+\.so$", p) and (d := scan(google, p)) is not None:
+            system.setdefault(os.path.basename(p), set()).update(d)
+    packs = {}
+    for p in paths:
+        if m := re.search(PACKAGES, p):
+            try:
+                inside = recipe.package(google, p)
+            except ValueError:
+                report.note(f"Google's package {m.group(1)} is not ext4 and was not read; what needs it would show below")
+                continue
+            for q, _ in inside.find(r"^/lib64/.*\.so$"):
+                if (d := scan(inside, q)) is not None:         # a library may well give nothing
+                    packs.setdefault(m.group(1), {}).setdefault(os.path.basename(q), set()).update(d)
+    own, needs = {}, {}
+    for p, r in theirs.items():
+        if "/lib64/" in p and "defs" in r:
+            own.setdefault(os.path.basename(p), set()).update(r["defs"])
+            needs[os.path.basename(p)] = r["needed"]
+    for p, r in theirs.items():
+        if "/lib64/" in p and "link" in r and os.path.basename(r["link"]) in own:
+            own.setdefault(os.path.basename(p), own[os.path.basename(r["link"])])
+
+    def gives(name):
+        if name in own:
+            return own[name]
+        if name in packs.get("vndk.v34", {}):
+            return packs["vndk.v34"][name]
+        if name in lent or name in ("libc.so", "libm.so", "libdl.so", "libdl_android.so"):
+            found = [x for x in (system.get(name), *[p.get(name) for p in packs.values()]) if x is not None]
+            return set().union(*found) if found else None
+        return None
+
+    def closure(names):
+        seen, todo = set(), list(names)
+        while todo:
+            x = todo.pop()
+            if x not in seen:
+                seen.add(x)
+                todo += needs.get(x, [])
+        return seen
+
+    loose, count = set(), 0
+    for p, r in theirs.items():
+        if "needed" not in r:
+            continue
+        count += 1
+        loose |= {f"{p} asks for the library {n}" for n in r["needed"] if gives(n) is None}
+        have = set().union(*[gives(n) or set() for n in closure(r["needed"])])
+        lacks = sorted(u for u in r["undef"] if u not in have and u not in r["defs"])
+        if lacks:
+            loose.add(f"{p} asks for {len(lacks)} functions, the first {lacks[0]}")
+    with open(os.path.join(HERE, "recipe", "loose-ends.txt")) as f:
+        known = {x.strip() for x in f if x.strip() and not x.startswith("#")}
+    fresh = sorted(loose - known)
+    report.ok(not fresh, f"{count} programs and libraries of Samsung's find what they ask for" + (":\n       " + "\n       ".join(fresh[:20]) if fresh else ""))
+    report.note(f"{len(loose & known)} loose ends of Samsung's own, the same under One UI" + (f"; {len(known - loose)} of the known ones are gone" if known - loose else ""))
+
+
+def root(samsung, module, report):
+    """Does Samsung's kernel have every function the root module asks for?"""
+    count, missing = kernel.missing(bootimg.kernel(samsung.bytes("boot.img")), module)
+    report.ok(not missing, f"the {count} kernel functions the root asks for are in Samsung's kernel" + (": missing " + ", ".join(missing[:10]) if missing else ""))

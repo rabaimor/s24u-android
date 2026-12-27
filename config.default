@@ -1,0 +1,30 @@
+# Copy this file to "config", in the same folder, and fill that one in. It is
+# yours: git doesn't track it.
+
+# Where things are
+# Samsung's firmware for your SM-S928B, the zip as you downloaded it, or a
+# folder with its AP and BL packages unpacked. Only read; nothing is flashed from it.
+FIRMWARE=
+# A folder with 40 GB free. Finished images land in its images/.
+WORK=
+# A folder with the two files of SukiSU Nova's release, the loader (ksuinit…)
+# and the module for android14-6.1 (…kernelsu.ko). Empty: no root image is made.
+ROOT=
+# SELinux's policy compiler, 3.10 or newer. Empty: secilc on your PATH.
+SECILC=
+# How compare reaches adb, when it isn't simply "adb": ssh <host> adb
+ADB=
+
+# Your choices. Each must be yes or no; the build makes none for you.
+# yes: adb answers over USB from the first start, to any computer, without
+#      asking. A start that fails can then still be read. Whoever holds the
+#      phone and a cable gets a shell.
+# no:  Samsung's setting stands: adb off until you turn it on.
+ADB_OPEN=
+# yes: /data is never encrypted, so a recovery reads and saves it whole.
+#      Whoever holds the phone can read it too.
+# no:  Samsung's encryption stands. Not tried with this image, and no recovery
+#      opens such a /data.
+DATA_PLAIN=
+# yes: adb's shell becomes root without asking. Only counts with ROOT set.
+ROOT_SHELL=

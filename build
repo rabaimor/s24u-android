@@ -1,0 +1,157 @@
+#!/usr/bin/env -S python3 -I -B
+"""From Google's zip to a finished folder for the phone, in one command.
+
+  ./build <Google's GSI zip>
+  ./build --config <file> <Google's GSI zip>
+
+What is yours, the paths and the choices, stands in the file "config"; see
+config.default. The folder lands in WORK/images/, named after Google's build
+and Samsung's, only once every check says ok. Nothing here touches a phone."""
+import os
+import shutil
+import sys
+import time
+import zipfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "lib"))
+import bootimg
+import checks
+import ext4
+import image
+import samsung
+import table
+from common import HERE, Stop, config, need, run, say, sha256
+
+
+def setting(e, key):
+    for line in e.read("/system/build.prop").decode().split("\n"):
+        if line.startswith(key + "="):
+            return line.split("=", 1)[1]
+    raise Stop(f"Google's image names no {key}")
+
+
+def unzip(source, target):
+    """Google's system.img out of the zip; zipfile holds its checksum at the end."""
+    with zipfile.ZipFile(source) as z:
+        if "system.img" not in z.namelist():
+            raise Stop(f"{source} holds no system.img: is it one of Google's GSI zips?")
+        with z.open("system.img") as r, open(target, "xb") as w:
+            while b := r.read(4 << 20):
+                w.write(b)
+
+
+def one(folder, end, start=""):
+    found = [n for n in os.listdir(folder) if n.endswith(end) and start in n]
+    if len(found) != 1:
+        raise Stop(f"{folder}: one file …{start}…{end} expected, {len(found)} found")
+    with open(os.path.join(folder, found[0]), "rb") as f:
+        return f.read()
+
+
+def write(folder, name, body):
+    with open(os.path.join(folder, name), "xb") as f:
+        f.write(body)
+
+
+def make(google_zip, theirs, size, cfg, folder, work):
+    """The finished system.img in the folder; what Google's image held, and the list of changes."""
+    system = os.path.join(folder, "system.img")
+
+    def log(name):
+        return os.path.join(work, name + ".log")
+
+    say("Google's image, out of its zip")
+    print(f"   zip: {sha256(google_zip)}\n   hold that against the sum on Google's download page")
+    unzip(google_zip, system)
+    e = ext4.Ext4(system)
+    print(f"   Android {setting(e, 'ro.build.version.release_or_codename')}, SDK {setting(e, 'ro.build.version.sdk')}, build {setting(e, 'ro.build.id')}")
+    before = e.sums()
+
+    say(f"Room: Google's own check off, system grown to {size} bytes, every file its own blocks")
+    run(["avbtool", "erase_footer", "--image", system])
+    run(["e2fsck", "-fy", system], log("fsck-before"), ok=(0, 1))
+    os.truncate(system, size)
+    run(["resize2fs", system], log("resize"))
+    run(["e2fsck", "-fy", "-E", "unshare_blocks", system], log("unshare"), ok=(0, 1))
+
+    say("The recipe")
+    items = image.changes(cfg, ext4.Ext4(system), theirs)
+    image.apply(system, items, work)
+    return before, items
+
+
+def main():
+    args = sys.argv[1:]
+    where = os.path.join(HERE, "config")
+    if args[:1] == ["--config"] and len(args) > 1:
+        where, args = args[1], args[2:]
+    if len(args) != 1 or args[0].startswith("-"):
+        sys.exit(__doc__)
+    google_zip, started = args[0], time.time()
+    cfg = config(where)
+    secilc = cfg.get("SECILC") or "secilc"
+    need(["lz4", "dump.erofs", "avbtool", "e2fsck", "resize2fs", "debugfs", "lpadd", secilc])
+
+    theirs = samsung.get(cfg)
+    size = table.room(table.old(theirs))
+    images = os.path.join(cfg["WORK"], "images")
+    folder, work = os.path.join(images, "unfinished"), os.path.join(images, "unfinished-work")
+    for path in (folder, work):
+        shutil.rmtree(path, ignore_errors=True)
+        os.makedirs(path)
+    before, items = make(google_zip, theirs, size, cfg, folder, work)
+
+    say("Checks")
+    system, report = os.path.join(folder, "system.img"), checks.Report()
+    run(["e2fsck", "-fn", system], os.path.join(work, "fsck-after.log"))
+    e = ext4.Ext4(system)
+    name = f"{setting(e, 'ro.build.id')}-{theirs.build}"
+    after = e.sums()
+    report.ok(True, image.compare(before, after, items))
+    checks.fits(e, theirs, report)
+    checks.recovery(theirs, report)
+    checks.settings(e, theirs, report)
+    checks.features(e, theirs, report)
+    checks.policy(e, theirs, secilc, work, report)
+    checks.programs(e, theirs, report)
+
+    say("The small images")
+    write(folder, "vbmeta-samsung.img", theirs.bytes("vbmeta.img"))
+    write(folder, "vbmeta-off.img", bootimg.vbmeta_off(theirs.bytes("vbmeta.img")))
+    write(folder, "init_boot-samsung.img", theirs.bytes("init_boot.img"))
+    if cfg.get("ROOT"):
+        module = one(cfg["ROOT"], "kernelsu.ko", "android14-6.1")
+        checks.root(theirs, module, report)
+        write(folder, "init_boot-root.img", bootimg.with_root(theirs.bytes("init_boot.img"), one(cfg["ROOT"], "", "ksuinit"), module,
+                                                               b"allow_shell=1" if cfg["ROOT_SHELL"] else b""))
+
+    say("The table of super, both ways on a copy")
+    image_sum = sha256(system)
+    table.make(theirs, system, image_sum, folder, work, report)
+    if report.bad:
+        raise Stop(f"{report.bad} BAD: no finished folder. What was made lies in {folder}, for a look alone")
+
+    say("Finished")
+    with open(os.path.join(folder, "files.txt"), "w") as f:
+        f.writelines(" ".join(str(x) for x in (*s, p)) + "\n" for p, s in after.items())
+    choices = ", ".join(f"{k}={'yes' if cfg[k] else 'no'}" for k in ("ADB_OPEN", "DATA_PLAIN", "ROOT_SHELL"))
+    with open(os.path.join(folder, "REPORT.txt"), "w") as f:
+        f.write(f"{name}, made {time.strftime('%F %T')}\nfrom {os.path.basename(google_zip)}\nchoices: {choices}\n\n" + "\n".join(report.lines) + "\n")
+    with open(os.path.join(folder, "SHA256"), "w") as f:
+        f.writelines(f"{image_sum if n == 'system.img' else sha256(os.path.join(folder, n))}  {n}\n" for n in sorted(os.listdir(folder)) if n != "SHA256")
+    final, n = os.path.join(images, name), 1
+    while os.path.exists(final):
+        n += 1
+        final = os.path.join(images, f"{name}-{n}")
+    os.rename(folder, final)
+    shutil.rmtree(work)
+    print(f"   {final}\n   {len(report.lines)} lines of checks, none BAD; {time.time() - started:.0f} s\n   docs/flash.md is the way onto the phone")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Stop as stop:
+        sys.exit(f"\nSTOP: {stop}")
+    except KeyboardInterrupt:
+        sys.exit("\nstopped by you")

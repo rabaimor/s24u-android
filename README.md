@@ -1,0 +1,95 @@
+# s24u-android
+
+The newest Android, straight from Google, for the Galaxy S24 Ultra, SM-S928B.
+One command turns Google's generic image and Samsung's firmware into a folder that is ready for the phone, and checks it first.
+
+**Where it stands, 2026-12-27:** Android 18 Beta 2 (DP21.261204.009) over One UI 8.5 of July 2026 (S928BXXS6DZG1) builds and passes every check.
+It has not started on a phone yet.
+
+## What it is
+
+Android comes in two halves.
+The system half is Android itself; the vendor half holds the drivers and settings of one phone.
+Google publishes the system half alone as a GSI, a generic system image, made to run over any maker's vendor half.
+
+This project keeps Samsung's vendor half as it is and changes Google's half only where the two don't meet.
+Every change is a line in [recipe/](recipe/), so a new image of Google's is one command and not new work.
+Nothing of Samsung's or Google's is in here: the build reads both out of the files you download.
+
+## What you need
+
+- An SM-S928B whose bootloader is unlocked, and [docs/lock.md](docs/lock.md) read, since some things lock and erase it again.
+- A recovery that offers fastbootd or a root shell, and that formats the data.
+- Google's zip: "ARM64", from https://developer.android.com/topic/generic-system-image/releases
+- Samsung's firmware for the very build that is on the phone, the whole zip.
+- A Linux computer with 40 GB free, Python 3.12, and these programs:
+
+| Program | Package |
+|---|---|
+| `lz4` | lz4 |
+| `dump.erofs` | erofs-utils |
+| `e2fsck`, `resize2fs`, `debugfs` | e2fsprogs, 1.47 or newer |
+| `avbtool`, `lpadd` | android-tools |
+| `secilc` | SELinux's policy compiler, 3.10 or newer, since Android's rules use names older ones don't know |
+
+- For root, if you want it, two files of SukiSU Nova's release: the loader, `ksuinit-aarch64`, and the module, `lkm-aarch64-android14-6.1_kernelsu.ko`.
+
+No step needs root on the computer, and nothing is mounted.
+
+## Using it
+
+Copy the settings and fill them in; three of them are choices the build won't make for you:
+
+```sh
+cp config.default config
+```
+
+Then, for every new image:
+
+```sh
+./build <Google's zip>
+```
+
+The first run takes Samsung's side out of the firmware and keeps it, a few minutes; later runs skip that.
+The finished folder has the system image, the small images beside it, the script for the way without fastbootd, the checksums and a report.
+Only a run without a single BAD leaves such a folder.
+
+[docs/flash.md](docs/flash.md) is the way onto the phone, and the way back.
+
+## What it changes in Google's image
+
+- **Room.** The system grows into the space of the parts One UI needs and Google's Android skips, and every file gets its own blocks, so the system can be written to later.
+- **Settings** One UI keeps in its own part and a plain Android lacks: Bluetooth's profiles, the mobile network with 4G and 5G, both SIMs.
+- **Allowed system calls.** Samsung's lists are Android 14's; what Google allows its own codec service since then is added. Without it the kernel may kill a codec service, and the start hangs.
+- **Two features named,** the fingerprint reader and the proximity sensor, which Samsung names in One UI alone.
+- **An empty `/efs`,** where Samsung's radio, camera, audio and fingerprint parts expect their calibration.
+- **Samsung's recovery stays out.** A small service in the vendor half puts Samsung's own recovery back at every start, over yours; it is stopped before it runs.
+- **Your choices:** adb open from the first start, and a `/data` that is never encrypted.
+- **Two policy rules,** so that Android's `init` may lay a file and a folder over the vendor half, which itself is never written.
+
+Nothing of Google's is removed.
+
+## What it checks
+
+- Every file against Google's own image: nothing differs but the list above.
+- The two halves' SELinux rules compile together, as the phone compiles them at its first start.
+- Every program of Samsung's finds every library and function it asks for.
+- Google's side still carries what a vendor half of Android 14 needs.
+- Our settings hold over Samsung's, and nothing writes the recovery.
+- The root module finds every function it needs in Samsung's kernel.
+- The new layout of the phone's `super` partition, tried twice on a copy and read back whole.
+
+The same files in give the same image out, to the byte.
+
+## The rest
+
+| Path | What it is |
+|---|---|
+| [docs/flash.md](docs/flash.md) | onto the phone, the first start, the way back |
+| [docs/lock.md](docs/lock.md) | what locks and erases an unlocked S24 Ultra again |
+| [docs/losses.md](docs/losses.md) | what One UI has and this lacks, and what brings it back |
+| [docs/how.md](docs/how.md) | what was read and measured, and where others got |
+| [AGENTS.md](AGENTS.md) | the rules every change follows |
+| `lib/` | the build's parts, each with its use in its first lines |
+
+This is not made or endorsed by Google or Samsung.

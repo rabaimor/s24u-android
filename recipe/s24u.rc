@@ -1,0 +1,9 @@
+# s24u: Samsung's vendor side stays untouched. What it needs lies over it, and
+# the one service of its that must not run is stopped before it starts.
+on early-init
+    # /data without encryption
+    mount none /system/etc/s24u/fstab.qcom /vendor/etc/fstab.qcom bind
+    # its lists of allowed system calls, with what Google allows since Android 14
+    mount none /system/etc/s24u/seccomp_policy /vendor/etc/seccomp_policy bind
+    # it would put Samsung's own recovery back at every start
+    stop vendor_flash_recovery

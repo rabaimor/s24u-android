@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- s24u: the phone has these, and Samsung names them in One UI's system alone -->
+<permissions>
+    <feature name="android.hardware.fingerprint" />
+    <feature name="android.hardware.sensor.proximity" />
+</permissions>
