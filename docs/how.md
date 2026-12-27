@@ -24,6 +24,9 @@ For Android 18 Beta 2, DP21.261204.009, over S928BXXS6DZG1.
 - **The fstab is laid over in time:** both of Samsung's `mount_all` lines stand in later stages, `fs` and `late-fs`, and read the very path that is laid over (read, `init.target.rc`).
 - **Samsung's recovery:** `vendor_flash_recovery` compares the recovery's checksum at every start and rebuilds Samsung's from a patch, as long as `boot` is Samsung's own (read, `install-recovery.sh`). `stop` on a service that hasn't started keeps it from starting with its class (read, Android 17's `service.cpp`).
 - **The lists of system calls:** TrebleDroid saw a codec service killed for one missing call on a Tab S6, which hung the start and left the storage unmounted (reported).
+- **The guard** runs with the root's own rights, `u:r:ksu:s0`, which are there before `init`'s second half starts (read, SukiSU Nova 3.0.0). On a phone without them `init`'s child ends and nothing else happens (read, `service.cpp` and `reboot_utils.cpp`).
+  Android takes a notification that root posts, says "exit 0" and drops it; posted as the shell it shows (measured, Android 14 on a Galaxy A53). So the notification has a service of its own.
+  Tried with 18's own shell and tools on that phone, on stand-in partitions; `init`'s two services for it wait for the first start with the root.
 - **The policy compiler's options and order** are `init`'s own (read, `selinux.cpp`). 18's extra lists for file labels are left out, as `init` leaves them out for a vendor half this old.
 
 ## The table of `super`

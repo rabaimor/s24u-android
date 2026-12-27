@@ -96,8 +96,8 @@ def changes(cfg, google, samsung):
     def folder(path, label, mode=0o040755):
         items.append(Item(path, None, mode, 0, 0, label, False))
 
-    def new(path, body, label):
-        items.append(Item(path, body, 0o100644, 0, 0, label, False))
+    def new(path, body, label, mode=0o100644, gid=0):
+        items.append(Item(path, body, mode, 0, gid, label, False))
 
     def add(path, lines, what):
         old, mode, uid, gid, label = google.entry(path)
@@ -122,6 +122,7 @@ def changes(cfg, google, samsung):
         new("/system/etc/s24u/seccomp_policy/" + name, body, VENDOR)
     new("/system/etc/permissions/s24u.xml", recipe("s24u.xml"), SYSTEM)
     new("/system/etc/init/s24u.rc", rc, SYSTEM)
+    new("/system/bin/s24u-guard", recipe("s24u-guard"), SYSTEM, 0o100755, 2000)
     return items
 
 

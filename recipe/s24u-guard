@@ -1,0 +1,103 @@
+#!/system/bin/sh
+# s24u-guard: keeps what the phone starts from as it is.
+# An S24 Ultra stays unlocked only while the older bootloader in its partition
+# toolsfv is whole (docs/lock.md). A stray write there shows at the next start:
+# the phone locks and erases itself, or doesn't start at all.
+#
+#   s24u-guard         how things stand; changes nothing
+#   s24u-guard back    puts the toolsfv back that this start came from
+#
+# init runs "s24u-guard start" at every start of a phone with the root: the
+# bootloader's partitions turn read-only, and a write that changes toolsfv all
+# the same shows as a notification at once, while the phone still runs.
+# To write one of them on purpose: blockdev --setrw /dev/block/by-name/<name>
+
+# set all three to try it on files
+P=${P:-/dev/block/by-name}; K=${K:-/dev/s24u-guard}; ALARM=${ALARM:-setprop ctl.restart s24u-alarm}
+T=$P/toolsfv
+REST='abl xbl xbl_b xbl_config xbl_config_b xbl_ramdump uefi uefisecapp imagefv
+tz tz_kg tziccc hdm hyp keymaster storsec secdata vk em bksecapp devcfg qupfw
+apdp aop aop_config cpucp cpucp_dtb shrm dsp apnhlos'
+CHANGED="toolsfv has changed since this start. Before any restart, as root: s24u-guard back"
+
+die() { echo "s24u-guard: $*" >&2; exit 1; }
+# read anew from the disk, past what the kernel still holds in memory
+sum() { [ -b "$1" ] && blockdev --flushbufs "$1"; sha256sum <"$1" | cut -d' ' -f1; }
+same() { [ -s "$K/sum" ] && [ "$(sum "$T")" = "$(cat "$K/sum")" ]; }
+there() { for n in toolsfv $REST; do [ -e "$P/$n" ] && echo "$n"; done; }
+loose() { for n in $(there); do [ "$(blockdev --getro "$P/$n")" = 1 ] || echo "$n"; done; }
+
+# a line in the log and a notification. Android drops one that root posts, so
+# the service s24u-alarm runs "tell" as the shell
+alarm() {
+  log -p "$1" -t s24u-guard "$2: $3"
+  echo "$2" >"$K/title"; echo "$3" >"$K/text"; chmod 644 "$K/title" "$K/text"
+  $ALARM
+}
+tell() {        # once the phone is up, since nothing can show one before; three tries at most
+  until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 5; done
+  for i in 1 2 3; do
+    cmd notification post -S bigtext -t "$(cat "$K/title")" s24u-guard "$(cat "$K/text")" >/dev/null 2>&1
+    sleep 2; cmd notification list 2>/dev/null | grep -q '|s24u-guard|' && return
+    sleep 20
+  done
+}
+
+# the whole look; an alarm only when something in it is not right
+report() {
+  o=$(look) && return
+  if [ -s "$K/sum" ] && ! same; then alarm e "Don't restart this phone" "$CHANGED"
+  else alarm w "The guard of toolsfv is not whole" "$o"
+  fi
+}
+
+start() {
+  mkdir -p "$K" && chmod 711 "$K"
+  for n in $(there); do blockdev --setro "$P/$n"; done
+  # once for each start of the phone, never over the copy of a good one
+  [ -s "$K/sum" ] || { umask 077; cat "$T" >"$K/copy" && sum "$K/copy" >"$K/sum"; }
+  (sleep 3; report) &
+  inotifyd "$0" "$T:ww"         # twice the same letter: some toyboxes skip the first
+  report                        # it never ends by itself, so something is wrong
+}
+
+look() {
+  bad=0
+  if [ ! -s "$K/sum" ]; then echo "toolsfv   no copy from this start: the guard never ran"; bad=1
+  elif same; then echo "toolsfv   as at this start"
+  else echo "toolsfv   CHANGED. $CHANGED"; bad=1
+  fi
+  l=$(loose)
+  if [ -n "$l" ]; then echo "writable " $l; bad=1
+  else echo "writable  none of the $(there | wc -l) partitions of the bootloader"
+  fi
+  if pgrep -f "^inotifyd .*$T" >/dev/null; then echo "watched   yes"
+  else echo "watched   NO"; bad=1
+  fi
+  return $bad
+}
+
+back() {
+  [ -s "$K/sum" ] || die "no copy from this start"
+  same && { echo "toolsfv is as at this start: nothing to put back"; return; }
+  [ "$(sum "$K/copy")" = "$(cat "$K/sum")" ] || die "the copy is damaged too. Don't restart: write your own file back"
+  blockdev --setrw "$T"
+  dd if="$K/copy" of="$T" bs=1048576 conv=notrunc,fsync 2>/dev/null
+  blockdev --setro "$T"
+  same || die "toolsfv still reads different. Don't restart the phone"
+  echo "toolsfv is back as it was at this start, and read-only"
+  alarm i "toolsfv is back" "As it was at this start: the phone can restart."
+}
+
+case $1 in
+  -h|--help) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit ;;
+  tell) tell; exit ;;
+  ''|back|start|w) [ "$(id -u)" = 0 ] || die "needs root: su -c s24u-guard" ;;
+  *) die "say nothing, back or -h" ;;
+esac
+case $1 in
+  '') look ;;
+  back) back ;;
+  start) start ;;
+  w) same || alarm e "Don't restart this phone" "$CHANGED" ;;     # from inotifyd: a program that could write has closed it
+esac

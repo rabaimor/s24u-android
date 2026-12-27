@@ -4,7 +4,7 @@ Read before changing anything here.
 
 ## The rules
 
-- **What could lock the phone is never risked.** [docs/lock.md](docs/lock.md) binds every script and every line in the documents. Nothing here writes a bootloader partition or `toolsfv`.
+- **What could lock the phone is never risked.** [docs/lock.md](docs/lock.md) binds every script and every line in the documents. Nothing here writes a bootloader partition or `toolsfv`, but for `s24u-guard back`, which only puts back what the phone has just started from.
 - **Every change to Google's image is a line in `recipe/`,** with its reason beside it. Nothing is edited by hand, and an image is never patched: it is built again.
 - **The vendor half is never written.** What it needs different lies over it at the start, or is told not to run.
 - **Nothing of Google's is removed** until use shows it is useless.

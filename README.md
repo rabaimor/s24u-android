@@ -55,6 +55,7 @@ The finished folder has the system image, the small images beside it, the script
 Only a run without a single BAD leaves such a folder.
 
 [docs/flash.md](docs/flash.md) is the way onto the phone, and the way back.
+Once the phone runs, `./look` asks it what works and what doesn't, and `./compare` shows what was changed on it and is not in the recipe.
 
 ## What it changes in Google's image
 
@@ -64,6 +65,7 @@ Only a run without a single BAD leaves such a folder.
 - **Two features named,** the fingerprint reader and the proximity sensor, which Samsung names in One UI alone.
 - **An empty `/efs`,** where Samsung's radio, camera, audio and fingerprint parts expect their calibration.
 - **Samsung's recovery stays out.** A small service in the vendor half puts Samsung's own recovery back at every start, over yours; it is stopped before it runs.
+- **A guard.** An unlocked S24 Ultra hangs on one partition, `toolsfv`. Once the root is in, that one and the bootloader's others turn read-only at every start, and a change of it sets off a notification while there is time to put it back.
 - **Your choices:** adb open from the first start, and a `/data` that is never encrypted.
 - **Two policy rules,** so that Android's `init` may lay a file and a folder over the vendor half, which itself is never written.
 
@@ -76,7 +78,7 @@ Nothing of Google's is removed.
 - Every program of Samsung's finds every library and function it asks for.
 - Google's side still carries what a vendor half of Android 14 needs.
 - Our settings hold over Samsung's, and nothing writes the recovery.
-- The root module finds every function it needs in Samsung's kernel.
+- The root module finds every function it needs in Samsung's kernel, and the guard its programs and its rights.
 - The new layout of the phone's `super` partition, tried twice on a copy and read back whole.
 
 The same files in give the same image out, to the byte.

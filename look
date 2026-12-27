@@ -1,0 +1,99 @@
+#!/usr/bin/env -S python3 -I -B
+"""How does the phone stand after a start?
+
+  ./look [serial]
+
+Asks the running phone over adb, without root, what docs/flash.md and
+docs/losses.md want to know. "ok" and "NOT" are held against the right answer;
+a line without either is for you to read. The whole log, the settings and the
+answers are kept in WORK/logs/. Only reads; nothing on the phone changes."""
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "lib"))
+from common import HERE, Stop, config
+
+MARK = "@@look@@"
+# Samsung's script tells the log what it did, and nothing else of it shows without
+# root; so this counts only while the log still reaches back to the start
+RECOVERY = r"""b=$(($(date +%s) - $(cut -d. -f1 /proc/uptime))); f=$(logcat -d -b main -v epoch | grep -m1 -o -E '^ *[0-9]+')
+if [ $((f - b)) -lt 60 ]; then w=$(logcat -d -s install_recovery | grep -v '^-' | tail -1); echo "${w:-no word of it since the start}"
+else echo "can't tell: the log begins $((f - b)) s after the start"; fi"""
+# what is asked, the line that asks it, and what the right answer looks like
+ASK = (
+    ("Android", "getprop ro.build.version.release_or_codename; getprop ro.build.id; getprop ro.vendor.build.version.incremental", None),
+    ("the start is finished", "getprop sys.boot_completed", r"1"),
+    ("SELinux", "getenforce", r"Enforcing"),
+    ("nothing on /data is encrypted", "getprop ro.crypto.state", r"unsupported"),
+    ("/data is f2fs", "stat -f -c %T /data", r"f2fs"),
+    ("Samsung's recovery was not put back", RECOVERY, r"no word of it since the start"),
+    ("the codec service", "getprop init.svc.media.swcodec", r"running"),
+    ("services that start over and over", "getprop | grep '^.init.svc\\.' | grep restarting", r""),
+    ("programs that crashed since the start", "logcat -b crash -d | grep -E '(Cmdline|Process): ' | sed 's/.*: //; s/,.*//' | sort | uniq -c | sort -rn | head -12", None),
+    ("the screen", "wm size; wm density", None),
+    ("its rate now, and what it offers", "dumpsys display | grep -o -E 'fps=[0-9.]+' | sort | uniq -c | sort -rn | head -4", None),
+    ("brightness by the light sensor", "dumpsys display | grep -o -m1 -E 'mUseSoftwareAutoBrightnessConfig=[a-z]+'", r".*true"),
+    ("the SIM", "getprop gsm.sim.state; getprop gsm.network.type", r"(?s).*LOADED.*"),
+    ("a network for calls and texts", "dumpsys telephony.registry | grep -o -E 'domain=CS transportType=WWAN registrationState=[A-Z_]+' | tail -1", r".*=(HOME|ROAMING)"),
+    ("Wi-Fi", "cmd wifi status | head -1", r".*enabled.*"),
+    ("Bluetooth", "dumpsys bluetooth_manager | grep -m2 -E '^ *(enabled|state):'", r"(?s).*(true|ON).*"),
+    ("NFC", "dumpsys nfc | grep -m1 mState", None),
+    ("satellites", "dumpsys location | grep -m1 -i -E 'gnss hardware model|Gnss Hardware'", None),
+    ("sensors", "dumpsys sensorservice | grep -c -E '^0x[0-9a-f]+\\)'", None),
+    ("cameras", "dumpsys media.camera | grep -m2 -E 'Number of (normal )?camera devices'", None),
+    ("fingerprint reader", "dumpsys fingerprint | grep -m3 -i -E 'sensorId|provider|hardwareDetected'; pm list features | grep fingerprint", None),
+    ("vibration", "cmd vibrator_manager list", r"(?s).*\d.*"),
+    ("sound outputs", "dumpsys media.audio_policy | grep -o -E 'AUDIO_DEVICE_OUT_[A-Z_0-9]+' | sort -u | head -12 | tr '\\n' ' '", None),
+    ("the S Pen", "dumpsys input | grep -i -m3 -E 'Device .*(pen|stylus)|Sources: .*STYLUS'", None),
+    ("free on /", "df -h / | tail -1", None),
+    ("free on /data", "df -h /data | tail -1", None),
+)
+# kept whole, for reading later
+KEEP = {"logcat.txt": "logcat -b all -d", "getprop.txt": "getprop", "services.txt": "service list",
+        "features.txt": "pm list features", "packages.txt": "pm list packages -f", "mounts.txt": "mount",
+        "sensors.txt": "dumpsys sensorservice", "camera.txt": "dumpsys media.camera", "display.txt": "dumpsys display",
+        "sound.txt": "dumpsys media.audio_policy", "input.txt": "dumpsys input", "vibrator.txt": "dumpsys vibrator_manager",
+        "heat.txt": "dumpsys thermalservice", "power.txt": "dumpsys battery"}
+
+
+def main():
+    if len(sys.argv) > 2 or sys.argv[1:] and sys.argv[1].startswith("-"):
+        sys.exit(__doc__)
+    cfg = config(os.path.join(HERE, "config"))
+    adb = [*shlex.split(cfg.get("ADB") or "adb"), *(["-s", sys.argv[1]] if sys.argv[1:] else []), "shell", "-T"]
+
+    def ask(lines):
+        """Every answer over one connection, a mark before each; the lines go in on stdin, so no shell on the way reads them."""
+        text = "".join(f"echo; echo '{MARK} {n}'; ( {line}\n) 2>/dev/null\n" for n, line in enumerate(lines)) + f"echo; echo '{MARK} end'\n"
+        r = subprocess.run([*adb, "sh"], input=text, stdout=subprocess.PIPE, text=True, errors="replace")
+        parts = re.split(rf"^{MARK} (?:\d+|end)\n", r.stdout, flags=re.M)
+        if len(parts) != len(lines) + 2:
+            raise Stop("the phone's answers broke off; is it on the cable, and is the serial right?")
+        return [x.strip() for x in parts[1:-1]]
+
+    answers = ask([line for _, line, _ in ASK])
+    folder = os.path.join(cfg["WORK"], "logs", time.strftime("phone-%Y%m%d-%H%M%S"))
+    os.makedirs(folder)
+    lines, wrong = [], 0
+    for (name, _, right), answer in zip(ASK, answers):
+        mark = "   " if right is None else "ok " if re.fullmatch(right, answer) else "NOT"
+        wrong += mark == "NOT"
+        lines.append(f"{mark} {name}: " + ("\n      " if "\n" in answer else "") + (answer.replace("\n", "\n      ") or "nothing"))
+        print(lines[-1], flush=True)
+    for name, body in zip(KEEP, ask(list(KEEP.values()))):
+        with open(os.path.join(folder, name), "w") as f:
+            f.write(body + "\n")
+    with open(os.path.join(folder, "look.txt"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+    print(f"\n{wrong} not as they should be; everything is in {folder}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Stop as stop:
+        sys.exit(f"STOP: {stop}")

@@ -110,6 +110,7 @@ def main():
     report.ok(True, image.compare(before, after, items))
     checks.fits(e, theirs, report)
     checks.recovery(theirs, report)
+    checks.guard(e, report)
     checks.settings(e, theirs, report)
     checks.features(e, theirs, report)
     checks.policy(e, theirs, secilc, work, report)

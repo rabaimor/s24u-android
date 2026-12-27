@@ -10,6 +10,7 @@ Read [lock.md](lock.md) first.
 
 - The phone runs the very Samsung build the folder was made with: `getprop ro.build.version.incremental` names it, and the folder's name ends in it.
 - The recovery starts, offers fastbootd or a root shell, and its "Format Data" makes `/data` a plain f2fs with casefolding, project quotas and compression, which Samsung's vendor half counts on.
+  It empties `/metadata` as well, where One UI keeps notes of its own that Android 18 would read; Samsung's own reset does that too (read, Android's `wipe_data.cpp`).
 - The battery is over 60 %.
 - The folder's checksums hold:
 
@@ -58,20 +59,40 @@ Stopped halfway, it is run again: the table goes in last.
 ## 3. The data
 
 "Format Data" in the recovery, which erases everything.
+Then see that `/metadata` is empty too:
+
+```sh
+adb shell ls -A /metadata
+```
+
+If it isn't, this empties it:
+
+```sh
+adb shell 'rm -r /metadata/*'
+```
 
 ## 4. The first start
 
 It can take several minutes.
 With adb open in the config, the computer gets a shell long before the screen is ready.
-Read first:
+Within its first minutes, while the log still reaches back to the start:
+
+```sh
+./look
+```
+
+It only reads, marks what is not as it should be, and keeps the whole log beside its answers.
+These matter first:
 
 | Line | Right is |
 |---|---|
-| `getprop ro.crypto.state` | `unsupported`: nothing is encrypted |
-| `getprop ro.boottime.vendor_flash_recovery` | empty: Samsung's recovery was not put back |
-| `getprop init.svc.media.swcodec` | `running` |
-| `wm size`, `wm density` | whether 450 dpi fits the size |
-| `getprop gsm.sim.state` | `LOADED` |
+| nothing on /data is encrypted | `unsupported` |
+| Samsung's recovery was not put back | `no word of it since the start` |
+| the codec service | `running` |
+| the screen | whether 450 dpi fits the size |
+| the SIM | `LOADED` |
+
+The proof for the recovery is the next step, which goes through it: yours comes up, not Samsung's.
 
 ## 5. Root, after a start without it
 
@@ -83,6 +104,32 @@ fastboot flash init_boot init_boot-root.img
 
 Then the manager app from the same SukiSU Nova release.
 `init_boot-samsung.img` is the way back from it.
+
+The guard of the bootloader's partitions starts with the root ([lock.md](lock.md)).
+See that it does, now and after every new image or root release:
+
+```sh
+adb shell su -c s24u-guard
+```
+
+| Line | Right is |
+|---|---|
+| `toolsfv` | `as at this start` |
+| `writable` | `none of the 31 partitions of the bootloader` |
+| `watched` | `yes` |
+
+## If it doesn't start
+
+The recovery and Download mode don't need the system, so there is always a way in (inferred).
+
+| What you see | What it likely is | What to do |
+|---|---|---|
+| Android's animation for over ten minutes | a service hangs, while adb already answers | save `adb logcat -b all -d` and `adb shell getprop`, then `adb reboot recovery` |
+| Restarts by itself, over and over | the kernel or a main service breaks off | the keys into the recovery, and save `/proc/last_kmsg` and `/sys/fs/pstore` there, as far as they exist |
+| Download mode by itself | `init` gave up before anything ran, as when the SELinux rules don't fit; its last resort is the bootloader (read, `reboot_utils.cpp`) | the same |
+
+The keys, with the cable in a computer: hold Volume down and the side button until the screen goes black, then at once Volume up and the side button, until the recovery comes.
+In Download mode's warning screen, never hold Volume up: [lock.md](lock.md).
 
 ## The way back to One UI
 

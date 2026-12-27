@@ -7,3 +7,28 @@ on early-init
     mount none /system/etc/s24u/seccomp_policy /vendor/etc/seccomp_policy bind
     # it would put Samsung's own recovery back at every start
     stop vendor_flash_recovery
+
+# The guard of what the phone starts from, /system/bin/s24u-guard. It runs with
+# the rights the root brings along: without the root these services fail at once
+# and nothing more happens, and nothing could write there either.
+service s24u-guard /system/bin/s24u-guard start
+    user root
+    group root
+    seclabel u:r:ksu:s0
+    oneshot
+    disabled
+
+# its notification, since Android drops one that root posts
+service s24u-alarm /system/bin/s24u-guard tell
+    user shell
+    group shell
+    seclabel u:r:ksu:s0
+    oneshot
+    disabled
+
+on post-fs
+    start s24u-guard
+
+# again, should the first have come too early; nothing happens while it runs
+on property:sys.boot_completed=1
+    start s24u-guard

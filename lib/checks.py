@@ -205,7 +205,22 @@ def programs(google, samsung, report):
     report.note(f"{len(loose & known)} loose ends of Samsung's own, the same under One UI" + (f"; {len(known - loose)} of the known ones are gone" if known - loose else ""))
 
 
+# what s24u-guard runs; each is a file or a link in /system/bin
+GUARD = ("sh", "blockdev", "sha256sum", "cut", "cat", "mkdir", "chmod", "dd", "log", "setprop", "getprop", "cmd", "grep", "sleep",
+         "inotifyd", "pgrep", "wc", "id", "sed")
+
+
+def guard(google, report):
+    """Does the guard of the bootloader's partitions find every program it runs?"""
+    text = recipe.recipe("s24u-guard").decode()
+    odd = [p for p in GUARD if not google.exists("/system/bin/" + p) or not re.search(rf"\b{p}\b", text)]
+    report.ok(not odd, f"the guard finds the {len(GUARD)} programs it runs" + (": not " + ", ".join(odd) if odd else ""))
+
+
 def root(samsung, module, report):
-    """Does Samsung's kernel have every function the root module asks for?"""
+    """Does Samsung's kernel have every function the root module asks for, and does the module bring the rights our guard runs with?"""
     count, missing = kernel.missing(bootimg.kernel(samsung.bytes("boot.img")), module)
     report.ok(not missing, f"the {count} kernel functions the root asks for are in Samsung's kernel" + (": missing " + ", ".join(missing[:10]) if missing else ""))
+    rights = set(re.findall(rb"^\s+seclabel (\S+)", recipe.recipe("s24u.rc"), re.M))
+    report.ok(bool(rights) and all(b"exec " + r + b" root --" in module for r in rights),
+              "the guard runs with the rights the root brings, " + b", ".join(sorted(rights)).decode())
