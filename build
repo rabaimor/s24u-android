@@ -113,6 +113,7 @@ def main():
     checks.guard(e, report)
     checks.settings(e, theirs, report)
     checks.features(e, theirs, report)
+    checks.fonts(e, cfg, report)
     checks.policy(e, theirs, secilc, work, report)
     checks.programs(e, theirs, report)
 
@@ -135,7 +136,7 @@ def main():
     say("Finished")
     with open(os.path.join(folder, "files.txt"), "w") as f:
         f.writelines(" ".join(str(x) for x in (*s, p)) + "\n" for p, s in after.items())
-    choices = ", ".join(f"{k}={'yes' if cfg[k] else 'no'}" for k in ("ADB_OPEN", "DATA_PLAIN", "ROOT_SHELL"))
+    choices = ", ".join(f"{k}={'yes' if cfg[k] else 'no'}" for k in ("ADB_OPEN", "DATA_PLAIN", "ROOT_SHELL")) + f", fonts: {'yours' if cfg.get('FONTS') else 'Google'}"
     with open(os.path.join(folder, "REPORT.txt"), "w") as f:
         f.write(f"{name}, made {time.strftime('%F %T')}\nfrom {os.path.basename(google_zip)}\nchoices: {choices}\n\n" + "\n".join(report.lines) + "\n")
     with open(os.path.join(folder, "SHA256"), "w") as f:

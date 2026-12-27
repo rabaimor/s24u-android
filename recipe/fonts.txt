@@ -1,0 +1,7 @@
+# The families of Android's list that draw with your text font, when FONTS names one.
+# A name the list doesn't have, as google-sans, falls back to sans-serif by itself.
+# serif, cursive, casual and the like stay Google's: whoever asks for one means its look.
+sans-serif              what a program gets that names nothing
+sans-serif-condensed    asked for in tight places, Google's narrow cut of the same font
+roboto                  the interface names it itself, in framework-res and services
+monospace               code and terminals

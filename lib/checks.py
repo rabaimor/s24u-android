@@ -9,6 +9,7 @@ import subprocess
 
 import bootimg
 import elf
+import fonts as lists
 import image as recipe
 import kernel
 from common import HERE
@@ -95,6 +96,48 @@ def features(google, samsung, report):
     for name in samsung.ls("vendor", "/etc/permissions"):
         theirs |= set(re.findall(rb'<feature name="([^"]+)"', samsung.read("vendor", "/etc/permissions/" + name)))
     report.ok(not ours & theirs, f"the {len(ours)} features we name are named by nobody else" + (": " + b", ".join(ours & theirs).decode() if ours & theirs else ""))
+
+
+def fonts(google, cfg, report):
+    """Does Android find every font its lists name, and a letter in every family? Without its first family nothing starts."""
+    files = lists.Files(google)
+    for path in lists.LISTS:
+        try:
+            families, aliases = lists.parse(google.read(path))
+        except (ValueError, SyntaxError) as e:         # a broken list, or a number that is none
+            report.ok(False, f"{path} can't be read: {e}")
+            continue
+        named, odd = [f for f in families if f.name], []
+        for f in families:
+            what = f.name or f.lang or "a nameless family"
+            if not f.fonts:
+                odd.append(f"{what} has no font")
+            fixed = [x[2:] for x in f.fonts]
+            if f.name and len(set(fixed)) < len(fixed):         # Android refuses the whole list then
+                odd.append(f"{what} names one weight twice")
+            for name, index, *_ in f.fonts:
+                try:
+                    if not files.get(name, index).covers:
+                        odd.append(f"{name} draws nothing")
+                except (FileNotFoundError, ValueError) as e:
+                    odd.append(f"{name}: {e}")
+        odd += [f"{a} stands for {b}, which isn't there" for a, b in aliases.items() if b not in {f.name for f in named}]
+        if not families or families[0].name != "sans-serif":
+            odd.append("sans-serif isn't the first family")
+        if not odd:
+            links = {f.name: lists.chain(families, f.name) for f in named}
+            odd += [f"{n} can't draw {c}" for n, x in links.items() for c in "Aa0. " if not lists.pick(files, x, ord(c))]
+        report.ok(not odd, f"{os.path.basename(path)}: {len(families)} families, every font there, every one draws letters" + (": " + "; ".join(sorted(set(odd))[:8]) if odd else ""))
+        if odd or not cfg.get("FONTS"):
+            continue
+        text, emoji = lists.folder(cfg["FONTS"])
+        off = [n for n in (lists.names() if text else ()) if lists.pick(files, links[n], ord("A")) not in text]
+        off += ["emoji"] if emoji and lists.pick(files, links["sans-serif"], 0x1F600) not in emoji else []
+        report.ok(not off, "your fonts draw " + ", ".join([*(lists.names() if text else ()), *(["the emoji"] if emoji else [])]) + (": not " + ", ".join(off) if off else ""))
+        for name, (_, font) in emoji.items():
+            lost = [c for c in font.covers if lists.pick(files, links["sans-serif"], c, lists.EMOJI) not in (name, None)]
+            if lost:
+                report.note(f"{len(lost)} emoji of yours show as Google's when U+FE0F follows, since {name} doesn't name those pairs; the first is {chr(min(lost))}")
 
 
 def policy(google, samsung, secilc, work, report):

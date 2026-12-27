@@ -13,6 +13,7 @@ import tempfile
 import zipfile
 
 import ext4
+import fonts
 from common import HERE, Stop, run
 
 SYSTEM = b"u:object_r:system_file:s0\0"
@@ -123,6 +124,12 @@ def changes(cfg, google, samsung):
     new("/system/etc/permissions/s24u.xml", recipe("s24u.xml"), SYSTEM)
     new("/system/etc/init/s24u.rc", rc, SYSTEM)
     new("/system/bin/s24u-guard", recipe("s24u-guard"), SYSTEM, 0o100755, 2000)
+    # your fonts, and Android's two lists of fonts with them in
+    files, lists = fonts.changes(cfg, google)
+    for path, body in files:
+        new(path, body, SYSTEM)
+    for path, body in lists:
+        items.append(Item(path, body, *google.entry(path)[1:], True))
     return items
 
 

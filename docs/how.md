@@ -27,6 +27,10 @@ For Android 18 Beta 2, DP21.261204.009, over S928BXXS6DZG1.
 - **The guard** runs with the root's own rights, `u:r:ksu:s0`, which are there before `init`'s second half starts (read, SukiSU Nova 3.0.0). On a phone without them `init`'s child ends and nothing else happens (read, `service.cpp` and `reboot_utils.cpp`).
   Android takes a notification that root posts, says "exit 0" and drops it; posted as the shell it shows (measured, Android 14 on a Galaxy A53). So the notification has a service of its own.
   Tried with 18's own shell and tools on that phone, on stand-in partitions; `init`'s two services for it wait for the first start with the root.
+- **Fonts:** 18 reads `font_fallback.xml`; `fonts.xml` is the same list for programs that read it themselves, so both change together (read, `SystemFonts.java`). `fonts_customization.xml` can only add names, not replace `sans-serif` (read, `FontListParser.java`).
+  The interface asks for `sans-serif`, `roboto`, `monospace` and names like `google-sans` that no list here has, which fall back to `sans-serif` (measured in the image's programs).
+  A character goes to the family a program asked for if that has it, then to the best of the rest. Before U+FE0F, a font that names the pair beats one that only has the character, whatever their order (read, `FontCollection.cpp`): an emoji font of yours that lacks such pairs shows as Google's there, and the build says how many.
+  Google's own first font moves to the end of the list, where it still draws what yours lacks.
 - **The policy compiler's options and order** are `init`'s own (read, `selinux.cpp`). 18's extra lists for file labels are left out, as `init` leaves them out for a vendor half this old.
 
 ## The table of `super`
