@@ -14,7 +14,7 @@ MIB = 1 << 20
 EPOCH = "1230768000"
 DATES = {"SOURCE_DATE_EPOCH": EPOCH, "E2FSCK_TIME": EPOCH}
 
-PATHS = ("FIRMWARE", "WORK", "ROOT", "SECILC", "ADB", "FONTS")
+PATHS = ("FIRMWARE", "WORK", "ROOT", "SECILC", "AAPT2", "ADB", "FONTS")
 CHOICES = ("ADB_OPEN", "DATA_PLAIN", "ROOT_SHELL")
 
 
@@ -84,4 +84,7 @@ def config(path):
     for key in ("FIRMWARE", "WORK"):
         if not c.get(key):
             raise Stop(f"{path}: {key} is empty")
+    for name in ("kernelsu.ko", "ksud") if c.get("ROOT") else ():
+        if not os.path.exists(os.path.join(c["ROOT"], name)):
+            raise Stop(f"{path}: ROOT holds no {name}; root/build makes it")
     return c

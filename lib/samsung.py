@@ -17,7 +17,7 @@ import lp
 from common import Stop, say, sha256
 
 MODEL = "S928B"
-SMALL = ("boot.img", "init_boot.img", "vbmeta.img")
+SMALL = ("boot.img", "vbmeta.img")
 PARTS = ("odm", "vendor")
 
 
@@ -128,7 +128,7 @@ def get(cfg):
     part = folder + ".part"
     os.makedirs(part)
     _take(packages["BL"], ["vbmeta.img"], part)
-    _take(packages["AP"], ["boot.img", "init_boot.img", "super.img"], part)
+    _take(packages["AP"], ["boot.img", "super.img"], part)
     print("   scanning vendor's programs", flush=True)
     seen = elf.vendor(os.path.join(part, "vendor.img"), os.path.join(part, "vendor-elf.json"))
     print(f"   {seen} files")

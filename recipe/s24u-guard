@@ -7,7 +7,7 @@
 #   s24u-guard         how things stand; changes nothing
 #   s24u-guard back    puts the toolsfv back that this start came from
 #
-# init runs "s24u-guard start" at every start of a phone with the root: the
+# init runs "s24u-guard start" at every start, before the root is there: the
 # bootloader's partitions turn read-only, and a write that changes toolsfv all
 # the same shows as a notification at once, while the phone still runs.
 # To write one of them on purpose: blockdev --setrw /dev/block/by-name/<name>

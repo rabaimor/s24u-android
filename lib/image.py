@@ -14,6 +14,7 @@ import zipfile
 
 import ext4
 import fonts
+import overlay
 from common import HERE, Stop, run
 
 SYSTEM = b"u:object_r:system_file:s0\0"
@@ -21,6 +22,9 @@ VENDOR = b"u:object_r:vendor_configs_file:s0\0"
 ROOTFS = b"u:object_r:rootfs:s0\0"
 DATE = "20090101000000"             # what Google's own files carry
 CALL = re.compile(rb"^([a-z0-9_]+):", re.M)
+
+# whose settings an overlay in recipe/overlay lies over: the file's name, and that package
+LAID_OVER = {"android": "/system/framework/framework-res.apk"}
 
 # body is None for a folder; replaces says that Google has a file of that name
 Item = collections.namedtuple("Item", "path body mode uid gid label replaces")
@@ -103,6 +107,19 @@ def _signatures(body):
     return body
 
 
+def overlays():
+    """The overlays of the recipe: (its file, the package it lies over)."""
+    folder = os.path.join(HERE, "recipe", "overlay")
+    return [(os.path.join(folder, n), n[:-4]) for n in sorted(os.listdir(folder)) if n.endswith(".xml")]
+
+
+def _overlay(cfg, google, values, target):
+    with tempfile.NamedTemporaryFile(prefix="s24u-", suffix=".apk") as f:
+        f.write(google.read(LAID_OVER[target]))
+        f.flush()
+        return overlay.make(cfg.get("AAPT2") or "aapt2", f.name, values, target, os.path.join(cfg["WORK"], "keys"))
+
+
 def changes(cfg, google, samsung):
     items = []
 
@@ -138,6 +155,21 @@ def changes(cfg, google, samsung):
     new("/system/etc/permissions/s24u.xml", recipe("s24u.xml"), SYSTEM)
     new("/system/etc/init/s24u.rc", rc, SYSTEM)
     new("/system/bin/s24u-guard", recipe("s24u-guard"), SYSTEM, 0o100755, 2000)
+    # the root, loaded by a service of ours in init's first moment
+    if cfg.get("ROOT"):
+        script = recipe("s24u-root")
+        if cfg["ROOT_SHELL"]:
+            script = script.replace(b"\nSHELL_TOO= ", b"\nSHELL_TOO=allow_shell=1 ", 1)
+        new("/system/bin/s24u-root", script, SYSTEM, 0o100755, 2000)
+        new("/system/etc/init/s24u-root.rc", recipe("s24u-root.rc"), SYSTEM)
+        for name, mode in (("ksud", 0o100755), ("kernelsu.ko", 0o100644)):
+            with open(os.path.join(cfg["ROOT"], name), "rb") as f:
+                new("/system/etc/s24u/" + name, f.read(), SYSTEM, mode)
+    # what Android has to know about this phone's front
+    for values, target in overlays():
+        name = "S24u" + "".join(x.capitalize() for x in target.split("."))
+        folder("/system/product/overlay/" + name, SYSTEM)
+        new(f"/system/product/overlay/{name}/{name}.apk", _overlay(cfg, google, values, target), SYSTEM)
     # your fonts, and Android's two lists of fonts with them in
     files, lists = fonts.changes(cfg, google)
     for path, body in files:

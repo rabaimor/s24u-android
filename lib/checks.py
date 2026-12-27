@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import xml.etree.ElementTree as ET
 
 import bootimg
@@ -13,7 +14,7 @@ import elf
 import fonts as lists
 import image as recipe
 import kernel
-from common import HERE
+from common import HERE, run
 
 # where init looks for settings, in its order; a later file wins (system/core/init/property_service.cpp)
 SETTINGS = (("google", "/system/build.prop"), ("google", "/system/system_ext/etc/build.prop"),
@@ -281,12 +282,30 @@ def guard(google, report):
     text = recipe.recipe("s24u-guard").decode()
     odd = [p for p in GUARD if not google.exists("/system/bin/" + p) or not re.search(rf"\b{p}\b", text)]
     report.ok(not odd, f"the guard finds the {len(GUARD)} programs it runs" + (": not " + ", ".join(odd) if odd else ""))
+    rights = set(re.findall(rb"^\s+seclabel (\S+)", recipe.recipe("s24u.rc"), re.M))
+    report.ok(rights == {b"u:r:s24u:s0"} and b"(type s24u)" in google.read("/system/etc/selinux/plat_sepolicy.cil"),
+              "our own services have their domain, u:r:s24u:s0, in the policy")
+
+
+def overlays(google, cfg, report):
+    """Does Android still know every setting an overlay of ours names? One it doesn't know is dropped without a word."""
+    for values, target in recipe.overlays():
+        with tempfile.NamedTemporaryFile(prefix="s24u-", suffix=".apk") as f:
+            f.write(google.read(recipe.LAID_OVER[target]))
+            f.flush()
+            table = run([cfg.get("AAPT2") or "aapt2", "dump", "resources", f.name])
+        has = set(re.findall(r"^\s*resource 0x[0-9a-f]+ (\S+)", table, re.M))
+        named = {f"{'array' if x.tag.endswith('array') else x.tag}/{x.get('name')}" for x in ET.parse(values).getroot()}
+        named = {n for n in named if not n.split("/")[1].startswith("s24u_")}
+        odd = sorted(named - has)
+        report.ok(bool(named) and not odd, f"the {len(named)} settings laid over {target}'s are ones it knows" + (": not " + ", ".join(odd) if odd else ""))
 
 
 def root(samsung, module, report):
-    """Does Samsung's kernel have every function the root module asks for, and does the module bring the rights our guard runs with?"""
+    """Is it the module that keeps to Samsung's ways, does its kernel have every function it asks for, and does it bring the rights its own start runs with?"""
+    report.ok(b"patch_text disabled for this Samsung target" in module, "the root's module is the one of root/build; the released one resets this kernel")
     count, missing = kernel.missing(bootimg.kernel(samsung.bytes("boot.img")), module)
     report.ok(not missing, f"the {count} kernel functions the root asks for are in Samsung's kernel" + (": missing " + ", ".join(missing[:10]) if missing else ""))
-    rights = set(re.findall(rb"^\s+seclabel (\S+)", recipe.recipe("s24u.rc"), re.M))
+    rights = set(re.findall(rb"\bu:r:\w+:s0\b", recipe.recipe("s24u-root.rc"))) - {b"u:r:s24u:s0"}
     report.ok(bool(rights) and all(b"exec " + r + b" root --" in module for r in rights),
-              "the guard runs with the rights the root brings, " + b", ".join(sorted(rights)).decode())
+              "what the root starts runs with the rights it brings, " + b", ".join(sorted(rights)).decode())

@@ -1,0 +1,35 @@
+# The root. Its module goes in at init's first moment, /system/bin/s24u-root;
+# init doesn't wait for it, so that nothing it does can hold up the start.
+service s24u-root /system/bin/s24u-root start
+    user root
+    group root
+    seclabel u:r:s24u:s0
+    oneshot
+    disabled
+
+service s24u-root-after /system/bin/s24u-root after
+    user root
+    group root
+    seclabel u:r:s24u:s0
+    oneshot
+    disabled
+
+on early-init
+    start s24u-root
+
+# its stages, as its own start has them, in the domain it brings along
+on post-fs-data && property:s24u.root=in
+    exec u:r:ksu:s0 root -- /system/etc/s24u/ksud install
+    exec u:r:ksu:s0 root -- /data/adb/ksud post-fs-data
+
+on nonencrypted && property:s24u.root=in
+    exec u:r:ksu:s0 root -- /data/adb/ksud services
+
+on property:vold.decrypt=trigger_restart_framework && property:s24u.root=in
+    exec u:r:ksu:s0 root -- /data/adb/ksud services
+
+on property:sys.boot_completed=1 && property:s24u.root=in
+    exec u:r:ksu:s0 root -- /data/adb/ksud boot-completed
+
+on property:sys.boot_completed=1
+    start s24u-root-after

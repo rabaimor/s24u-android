@@ -1,0 +1,51 @@
+#!/system/bin/sh
+# s24u-root: loads the root's module in init's first moment, before anything of
+# Android's own runs, and watches that a start with it holds.
+# The module is SukiSU Nova's own source with Samsung's ways in it: the released
+# one writes where this kernel's hypervisor allows no write, and resets the phone.
+#
+#   s24u-root          how things stand; changes nothing
+#
+# A note on /metadata stands from before the load until the phone has been up
+# for a minute. A start that finds it left over goes without the root and says
+# so, the one after it tries again. So neither the module nor anything the root
+# starts can make the phone loop.
+
+K=${K:-/system/etc/s24u/ksud}; KO=${KO:-/system/etc/s24u/kernelsu.ko}
+NOTE=${NOTE:-/metadata/s24u-root.trying}; HELD=${HELD:-60}
+SHELL_TOO=                      # allow_shell=1, when the config says ROOT_SHELL=yes
+
+version() { "$K" debug version 2>/dev/null | grep -o '[0-9][0-9]*' | tail -1; }
+loaded() { v=$(version); [ -n "$v" ] && [ "$v" -gt 0 ]; }
+
+start() {       # s24u.root says how it went; s24u-root.rc goes by it. No log is there yet but the kernel's
+  if [ -e "$NOTE" ]; then
+    rm -f "$NOTE"; sync; setprop s24u.root out
+    echo "s24u-root: the last start with the root didn't hold, so this one is without it" >/dev/kmsg
+    return
+  fi
+  echo trying >"$NOTE" && sync && "$K" insmod "$KO" early=1 $SHELL_TOO >/dev/kmsg 2>&1
+  if loaded; then setprop s24u.root in; else setprop s24u.root failed; rm -f "$NOTE"; fi
+}
+
+alarm() {       # the notification is the guard's: Android drops one that root posts
+  log -p w -t s24u-root "$1: $2"
+  echo "$1" >/dev/s24u-guard/title; echo "$2" >/dev/s24u-guard/text
+  chmod 644 /dev/s24u-guard/title /dev/s24u-guard/text; setprop ctl.restart s24u-alarm
+}
+
+after() {       # once Android is up
+  case $(getprop s24u.root) in
+    in) sleep "$HELD"; rm -f "$NOTE"; sync; log -p i -t s24u-root "held, version $(version)" ;;
+    out) alarm "This start is without the root" "The last start with it ended before it had been up for a minute, so it stays out this once. The next start tries again." ;;
+    *) alarm "The root was not loaded" "The phone is fine, the module isn't in. Its words are in the kernel's log, by a recovery: /proc/last_kmsg" ;;
+  esac
+}
+
+case $1 in
+  -h|--help) sed -n '2,13s/^# \{0,1\}//p' "$0" ;;
+  start|after) "$1" ;;
+  '') if loaded; then echo "root      loaded, version $(version)"; else echo "root      not loaded"; fi
+      if [ -e "$NOTE" ]; then echo "note      this start hasn't held for a minute yet"; else echo "note      none"; fi ;;
+  *) echo "s24u-root: say nothing or -h" >&2; exit 1 ;;
+esac

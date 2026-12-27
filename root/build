@@ -1,0 +1,49 @@
+#!/bin/sh
+# Makes the two files of the root: the module, out of SukiSU Nova's source with
+# samsung.patch in it, and Nova's own program ksud, as released.
+#
+#   root/build <folder>     they land in it as kernelsu.ko and ksud; that folder
+#                           is ROOT in the config
+#
+# The released module resets this phone (docs/how.md). The compiler and the
+# kernel's headers are the kit Nova builds with itself, a public container
+# image: kit.py fetches it once, 1.4 GB, and bubblewrap runs it, off the network.
+set -eu
+[ $# = 1 ] || { sed -n '2,11s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+here=$(dirname "$(realpath -- "$0")")
+mkdir -p "$1/work"; out=$(realpath -- "$1"); work=$out/work
+
+tag=v3.0.0 commit=c60f21b9e00e35e898f8d21e0612465b76b9beec version=35000
+kit=ylarod/ddk-min kit_sum=1dd6ac340b627a90a4031d6d0df6b129d8cc949b139fb56032c898f023d3d5d3
+kmi=android14-6.1 clang=/opt/ddk/clang/clang-r487747c/bin
+ksud_sum=61e81ce1d1508e2edbf9bcd2ec7bb5535bd4856f009509194f808631ae2e908f
+nova=https://github.com/SukiSU-Nova/SukiSU-Nova
+
+for p in git python3 tar curl bwrap; do command -v $p >/dev/null || { echo "$p is missing" >&2; exit 1; }; done
+
+echo "## The kit"
+if [ ! -d "$work/kit/opt/ddk/kdir/$kmi" ]; then
+	rm -rf "$work/kit"; python3 -I "$here/kit.py" $kit $kit_sum "$work/kit"
+fi
+
+echo "## Nova's source, $tag, and samsung.patch"
+rm -rf "$work/source"
+git -c advice.detachedHead=false clone -q --depth 1 --branch $tag $nova "$work/source"
+[ "$(git -C "$work/source" rev-parse HEAD)" = $commit ] || { echo "$tag is not the commit it was" >&2; exit 1; }
+git -C "$work/source" apply "$here/samsung.patch"
+
+echo "## The module"
+bwrap --bind "$work/kit" / --dev /dev --proc /proc --tmpfs /tmp --bind "$work/source" /src --chdir /src/kernel \
+	--unshare-net --die-with-parent --clearenv --setenv HOME /tmp --setenv PATH $clang:/usr/sbin:/usr/bin:/sbin:/bin \
+	--setenv KDIR /opt/ddk/kdir/$kmi --setenv ARCH arm64 --setenv LLVM 1 --setenv LLVM_IAS 1 \
+	--setenv CROSS_COMPILE aarch64-linux-gnu- --setenv CONFIG_KSU m --setenv CC clang \
+	sh -c "make KSU_SAMSUNG=1 KSU_VERSION=$version KSU_BUILD_REF=release && llvm-strip -d kernelsu.ko" >"$work/module.log" 2>&1 ||
+	{ tail -20 "$work/module.log" >&2; exit 1; }
+cp "$work/source/kernel/kernelsu.ko" "$out/kernelsu.ko"
+
+echo "## ksud, as released"
+[ -f "$out/ksud" ] || curl -fsSL -o "$out/ksud" $nova/releases/download/$tag/ksud-aarch64-linux-android
+[ "$(sha256sum "$out/ksud" | cut -d' ' -f1)" = $ksud_sum ] || { echo "$out/ksud is not the released one" >&2; exit 1; }
+
+sha256sum "$out/kernelsu.ko" "$out/ksud"
+echo "Now in the config: ROOT=$out"

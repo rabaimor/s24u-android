@@ -1,3 +1,22 @@
 ; s24u: init may lay a file and a folder over vendor's
 (allow init vendor_configs_file (file (mounton)))
 (allow init vendor_configs_file (dir (mounton)))
+; s24u: a domain for our own services, the guard and what loads the root. Only
+; init can start something in it. It is refused nothing, only noted, since the
+; load of a module asks for rights that no domain of Google's has together
+(type s24u)
+(roletype r s24u)
+(typeattributeset domain (s24u))
+(typeattributeset coredomain (s24u))
+(typeattributeset mlstrustedsubject (s24u))
+(typepermissive s24u)
+(allow init s24u (process (transition siginh rlimitinh noatsecure)))
+(allow s24u system_file (file (entrypoint read open getattr map execute execute_no_trans)))
+; it looks through the running programs; said here so that the log stays quiet
+(allow s24u domain (dir (getattr search open read)))
+(allow s24u domain (file (getattr open read)))
+(allow s24u domain (lnk_file (getattr read)))
+; Android answers its notification: without these the "cmd" of the alarm fails
+(allow system_server s24u (fd (use)))
+(allow system_server s24u (fifo_file (getattr read write append ioctl)))
+(allow system_server s24u (binder (call transfer)))

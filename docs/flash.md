@@ -111,24 +111,26 @@ These matter first:
 
 The proof for the recovery is the next step, which goes through it: yours comes up, not Samsung's (so it was).
 
-## 5. Root, after a start without it
+## 5. Root
 
-**Don't, for now: `init_boot-root.img` never got as far as Android on 2026-12-27.**
-The kernel reset within a second, over and over, and only the recovery by the keys led out of it.
-Samsung's kernel guards its own data, and the module is loaded there before anything else runs; why it dies is not known yet.
-`init_boot-samsung.img` put back, the phone started as before.
+With `ROOT` set in the config, the root is part of the system image, and nothing else is flashed for it: `init_boot` stays Samsung's.
+A service loads it in the first moment of Android's `init` (done on 2026-12-27).
+A start with it that ends before the phone has been up for a minute is followed by one without it, and a notification says so; the one after that tries again (done, with that end played).
+So the root, or a module of its, can't make the phone loop, and a start that fails says by itself whether it was the root.
 
-Root comes after a start without it, so a start that fails says which of the two it was:
+The manager app is the APK of the same SukiSU Nova release, v3.0.0; the module finds it by itself.
 
 ```sh
-fastboot flash init_boot init_boot-root.img
+adb shell su -c s24u-root
 ```
 
-Then the manager app from the same SukiSU Nova release.
-`init_boot-samsung.img` is the way back from it.
+| Line | Right is |
+|---|---|
+| `root` | `loaded, version 35000` |
+| `note` | `none`, a minute after the start |
 
-The guard of the bootloader's partitions starts with the root ([lock.md](lock.md)).
-See that it does, now and after every new image or root release:
+The guard of the bootloader's partitions runs at every start, with the root or without ([lock.md](lock.md)); to ask it takes the root.
+See that it is right, now and after every new image:
 
 ```sh
 adb shell su -c s24u-guard

@@ -41,14 +41,6 @@ def unzip(source, target):
                 w.write(b)
 
 
-def one(folder, end, start=""):
-    found = [n for n in os.listdir(folder) if n.endswith(end) and start in n]
-    if len(found) != 1:
-        raise Stop(f"{folder}: one file …{start}…{end} expected, {len(found)} found")
-    with open(os.path.join(folder, found[0]), "rb") as f:
-        return f.read()
-
-
 def write(folder, name, body):
     with open(os.path.join(folder, name), "xb") as f:
         f.write(body)
@@ -91,7 +83,7 @@ def main():
     google_zip, started = args[0], time.time()
     cfg = config(where)
     secilc = cfg.get("SECILC") or "secilc"
-    need(["lz4", "dump.erofs", "avbtool", "e2fsck", "resize2fs", "debugfs", "lpadd", secilc])
+    need(["lz4", "dump.erofs", "avbtool", "e2fsck", "resize2fs", "debugfs", "lpadd", "openssl", cfg.get("AAPT2") or "aapt2", secilc])
 
     theirs = samsung.get(cfg)
     size = table.room(table.old(theirs))
@@ -116,18 +108,15 @@ def main():
     checks.signatures(e, report)
     checks.features(e, theirs, report)
     checks.fonts(e, cfg, report)
+    checks.overlays(e, cfg, report)
     checks.policy(e, theirs, secilc, work, report)
     checks.programs(e, theirs, report)
+    if cfg.get("ROOT"):
+        checks.root(theirs, e.read("/system/etc/s24u/kernelsu.ko"), report)
 
     say("The small images")
     write(folder, "vbmeta-samsung.img", theirs.bytes("vbmeta.img"))
     write(folder, "vbmeta-off.img", bootimg.vbmeta_off(theirs.bytes("vbmeta.img")))
-    write(folder, "init_boot-samsung.img", theirs.bytes("init_boot.img"))
-    if cfg.get("ROOT"):
-        module = one(cfg["ROOT"], "kernelsu.ko", "android14-6.1")
-        checks.root(theirs, module, report)
-        write(folder, "init_boot-root.img", bootimg.with_root(theirs.bytes("init_boot.img"), one(cfg["ROOT"], "", "ksuinit"), module,
-                                                               b"allow_shell=1" if cfg["ROOT_SHELL"] else b""))
 
     say("The table of super, both ways on a copy")
     image_sum = sha256(system)
@@ -146,7 +135,7 @@ def main():
     say("Finished")
     with open(os.path.join(folder, "files.txt"), "w") as f:
         f.writelines(" ".join(str(x) for x in (*s, p)) + "\n" for p, s in after.items())
-    choices = ", ".join(f"{k}={'yes' if cfg[k] else 'no'}" for k in ("ADB_OPEN", "DATA_PLAIN", "ROOT_SHELL")) + f", fonts: {'yours' if cfg.get('FONTS') else 'Google'}"
+    choices = ", ".join(f"{k}={'yes' if cfg[k] else 'no'}" for k in ("ADB_OPEN", "DATA_PLAIN", "ROOT_SHELL")) + f", root: {'in' if cfg.get('ROOT') else 'none'}, fonts: {'yours' if cfg.get('FONTS') else 'Google'}"
     with open(os.path.join(folder, "REPORT.txt"), "w") as f:
         f.write(f"{name}, made {time.strftime('%F %T')}\nfrom {os.path.basename(google_zip)}\nchoices: {choices}\n\n" + "\n".join(report.lines) + "\n")
     with open(os.path.join(folder, "SHA256"), "w") as f:

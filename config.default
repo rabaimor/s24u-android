@@ -7,14 +7,15 @@
 FIRMWARE=
 # A folder with 40 GB free. Finished images land in its images/.
 WORK=
-# A folder with the two files of SukiSU Nova's release, the loader (ksuinit…)
-# and the module for android14-6.1 (…kernelsu.ko). Empty: no root image is made.
+# The folder root/build made, with the root's two files. Empty: no root.
 ROOT=
 # A folder with your own fonts: the weights of one text family, each a .ttf or
 # .otf of its own, and at most one colour emoji font. Empty: Google's fonts.
 FONTS=
 # SELinux's policy compiler, 3.10 or newer. Empty: secilc on your PATH.
 SECILC=
+# Android's own builder of packages. Empty: aapt2 on your PATH.
+AAPT2=
 # How compare reaches adb, when it isn't simply "adb": ssh <host> adb
 ADB=
 

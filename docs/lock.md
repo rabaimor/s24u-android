@@ -34,7 +34,7 @@ A broken file there is worse than a lock: no Android and no Download mode (infer
 
 ## The guard
 
-Once the phone has the root, `s24u-guard` runs at every start, before anything else that has the root:
+`s24u-guard` runs at every start, before the root is there (measured):
 
 - `toolsfv` and the bootloader's other partitions turn read-only, so a stray write ends in "Operation not permitted".
 - A copy of `toolsfv` stays in memory. The phone has just started from it, so it is a good one.
@@ -48,10 +48,7 @@ In a root shell:
 | `s24u-guard` | says how things stand, and changes nothing |
 | `s24u-guard back` | puts `toolsfv` back as it was at this start |
 
-Two things it doesn't do:
-
-- A write over the whole disk goes past the read-only and past the notification; only `s24u-guard` by hand sees it.
-- Without the root it doesn't run. Nothing can write there then either.
+What it doesn't do: a write over the whole disk goes past the read-only and past the notification; only `s24u-guard` by hand sees it.
 
 In a recovery, a partition is set read-only by hand, until the next restart:
 

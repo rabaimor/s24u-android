@@ -21,6 +21,12 @@ Read before changing anything here.
 2. A BAD names what no longer fits. Read Google's side first, then change the recipe, never the check.
 3. When it is finished: the date and the build in the README's "Where it stands", and what is new in `docs/how.md`.
 
+## A new SukiSU Nova
+
+1. `root/build`: the tag, its commit, the version and the checksum of the new `ksud`, all in its first lines.
+2. `root/samsung.patch` no longer applies: fit it by hand in the `source` folder `root/build` leaves, and write it anew from there with `git diff`. Its two rules: nothing writes into the kernel's own tables or code, and credentials go through Samsung's own functions.
+3. Every new module is loaded in a recovery first, `/data` unmounted, with `ksud insmod kernelsu.ko early=1`: a crash there costs one restart. Then by hand into the running phone, then an image.
+
 ## A change that was made on the running phone
 
 It is lost with the next image unless it is in the recipe.

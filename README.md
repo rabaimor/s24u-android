@@ -3,8 +3,8 @@
 The newest Android, straight from Google, for the Galaxy S24 Ultra, SM-S928B.
 One command turns Google's generic image and Samsung's firmware into a folder that is ready for the phone, and checks it first.
 
-**Where it stands, 2026-12-27:** Android 18 Beta 2 (DP21.261204.009) over One UI 8.5 of July 2026 (S928BXXS6DZG1) builds and passes every check.
-It has not started on a phone yet.
+**Where it stands, 2026-12-27:** Android 18 Beta 2 (DP21.261204.009) over One UI 8.5 of July 2026 (S928BXXS6DZG1) runs on an SM-S928B since that day, with root.
+The camera's pictures are not right yet; what else a plain Android lacks stands in [docs/losses.md](docs/losses.md).
 
 ## What it is
 
@@ -31,8 +31,9 @@ Nothing of Samsung's or Google's is in here: the build reads both out of the fil
 | `e2fsck`, `resize2fs`, `debugfs` | e2fsprogs, 1.47 or newer |
 | `avbtool`, `lpadd` | android-tools |
 | `secilc` | SELinux's policy compiler, 3.10 or newer, since Android's rules use names older ones don't know |
-
-- For root, if you want it, two files of SukiSU Nova's release: the loader, `ksuinit-aarch64`, and the module, `lkm-aarch64-android14-6.1_kernelsu.ko`.
+| `aapt2` | the build-tools of Android's SDK |
+| `openssl` | openssl |
+| `git`, `curl`, `bwrap` | git, curl, bubblewrap; for the root alone |
 
 No step needs root on the computer, and nothing is mounted.
 
@@ -42,6 +43,12 @@ Copy the settings and fill them in; three of them are choices the build won't ma
 
 ```sh
 cp config.default config
+```
+
+For root, if you want it, once; it says what to write into the config:
+
+```sh
+root/build <a folder>
 ```
 
 Then, for every new image:
@@ -65,10 +72,12 @@ Once the phone runs, `./look` asks it what works and what doesn't, and `./compar
 - **Two features named,** the fingerprint reader and the proximity sensor, which Samsung names in One UI alone.
 - **An empty `/efs`,** where Samsung's radio, camera, audio and fingerprint parts expect their calibration.
 - **Samsung's recovery stays out.** A small service in the vendor half puts Samsung's own recovery back at every start, over yours; it is stopped before it runs.
-- **A guard.** An unlocked S24 Ultra hangs on one partition, `toolsfv`. Once the root is in, that one and the bootloader's others turn read-only at every start, and a change of it sets off a notification while there is time to put it back.
+- **A guard.** An unlocked S24 Ultra hangs on one partition, `toolsfv`. That one and the bootloader's others turn read-only at every start, and a change of it sets off a notification while there is time to put it back.
+- **The root,** if you want it: SukiSU Nova, its module built with [a patch](root/samsung.patch) for Samsung's kernel, since the released one resets this phone. A service loads it in the first moment of Android's `init`, before anything of Android's own runs, so it counts as a full boot root; a start with it that doesn't hold is followed by one without it, which says so.
+- **The phone's front:** where the fingerprint reader and the camera's hole are. Without it the lock screen's clock and notifications lie over each other.
 - **Your fonts,** if you name a folder of them: your text font for the interface, for programs that name none and for terminals, your emoji before Google's. Google's fonts stay behind both, for every character yours lack.
 - **Your choices:** adb open from the first start, and a `/data` that is never encrypted.
-- **Two policy rules,** so that Android's `init` may lay a file and a folder over the vendor half, which itself is never written.
+- **A few policy rules,** so that Android's `init` may lay a file and a folder over the vendor half, which itself is never written, and so that the guard and the root's loader have a domain of their own.
 
 Nothing of Google's is removed.
 
@@ -80,7 +89,8 @@ Nothing of Google's is removed.
 - Google's side still carries what a vendor half of Android 14 needs.
 - Our settings hold over Samsung's, and nothing writes the recovery.
 - Every font Android's two lists name is there and opens, every family draws letters, and with your fonts in, no character of Google's is lost.
-- The root module finds every function it needs in Samsung's kernel, and the guard its programs and its rights.
+- The root's module is the one with the patch and finds every function it needs in Samsung's kernel; the guard finds its programs, and our services their domain.
+- Android still knows every setting laid over its own.
 - The new layout of the phone's `super` partition, tried twice on a copy and read back whole.
 
 The same files in give the same image out, to the byte.
@@ -94,6 +104,7 @@ The same files in give the same image out, to the byte.
 | [docs/losses.md](docs/losses.md) | what One UI has and this lacks, and what brings it back |
 | [docs/how.md](docs/how.md) | what was read and measured, and where others got |
 | [AGENTS.md](AGENTS.md) | the rules every change follows |
+| `root/` | the root's module: a patch over SukiSU Nova's source, and its build |
 | `lib/` | the build's parts, each with its use in its first lines |
 
 This is not made or endorsed by Google or Samsung.
