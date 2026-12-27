@@ -91,6 +91,18 @@ def _calls(google, samsung):
         yield name, body
 
 
+def _signatures(body):
+    """Samsung's list of which app's signature gets which SELinux rights, less the
+    entries that only name packages. Android 18 skips a package's line, and one
+    entry with nothing left makes it refuse the whole list, and the start with it."""
+    for entry in re.findall(rb"<signer\b.*?</signer>", body, re.S):
+        if b"<seinfo" not in re.sub(rb"<package\b.*?</package>", b"", entry, flags=re.S):
+            names = b", ".join(re.findall(rb'<package\s+name="([^"]*)"', entry)).decode()
+            print(f"   vendor_mac_permissions.xml: without the entry for {names}")
+            body = body.replace(entry, b"", 1)
+    return body
+
+
 def changes(cfg, google, samsung):
     items = []
 
@@ -118,6 +130,8 @@ def changes(cfg, google, samsung):
         new("/system/etc/s24u/fstab.qcom", _plain(samsung.read("vendor", "/etc/fstab.qcom")), VENDOR)
     else:
         rc = b"\n".join(x for x in rc.split(b"\n") if b"fstab.qcom" not in x and b"without encryption" not in x)
+    lists = _signatures(samsung.read("vendor", "/etc/selinux/vendor_mac_permissions.xml"))
+    new("/system/etc/s24u/vendor_mac_permissions.xml", lists, VENDOR)
     folder("/system/etc/s24u/seccomp_policy", VENDOR)
     for name, body in _calls(google, samsung):
         new("/system/etc/s24u/seccomp_policy/" + name, body, VENDOR)

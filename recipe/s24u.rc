@@ -5,6 +5,8 @@ on early-init
     mount none /system/etc/s24u/fstab.qcom /vendor/etc/fstab.qcom bind
     # its lists of allowed system calls, with what Google allows since Android 14
     mount none /system/etc/s24u/seccomp_policy /vendor/etc/seccomp_policy bind
+    # which app's signature gets which SELinux rights, less what 18 refuses
+    mount none /system/etc/s24u/vendor_mac_permissions.xml /vendor/etc/selinux/vendor_mac_permissions.xml bind
     # it would put Samsung's own recovery back at every start
     stop vendor_flash_recovery
 

@@ -1,7 +1,7 @@
 # Onto the phone, and back
 
-The plan for the first flash.
-Every step was read or rehearsed on files; none has run on a phone yet, and what each one shows is written here once it has.
+The way that worked on an SM-S928B on 2026-12-27, from One UI on S928BXXS6DZG1 to a finished start of Android 18 Beta 2.
+What was only read or rehearsed on files says so.
 
 Read [lock.md](lock.md) first.
 **The data goes:** the phone is formatted once, so save what you want to keep.
@@ -17,6 +17,23 @@ Read [lock.md](lock.md) first.
 ```sh
 sha256sum -c SHA256
 ```
+
+## The short way, from the recovery's own menu
+
+For a recovery that can flash an image onto Super, as OrangeFox and TWRP can (done, with OrangeFox).
+The build makes both files:
+
+1. `vbmeta-off.img` and `super-menu.img` onto the phone, into `/tmp`: they go into the phone's memory, 2 GB.
+   Hold their checksums against `SHA256` there, before anything is flashed.
+2. Flash `vbmeta-off.img` onto VBMeta.
+3. Flash `super-menu.img` onto Super.
+   It writes the new table and `system` alone; Samsung's parts in `super` stay as they are.
+4. The first time only: section 3, then restart into the system.
+
+A later image needs step 3 alone, and nothing on `/data` is lost (inferred).
+Between the steps, never restart into the system: One UI would put Samsung's recovery back over yours.
+
+Sections 1 and 2 do the same over the cable (rehearsed on files).
 
 ## 1. The check of the system goes off
 
@@ -73,7 +90,7 @@ adb shell 'rm -r /metadata/*'
 
 ## 4. The first start
 
-It can take several minutes.
+On 2026-12-27 it took 17 seconds from the kernel's start to `sys.boot_completed`.
 With adb open in the config, the computer gets a shell long before the screen is ready.
 Within its first minutes, while the log still reaches back to the start:
 
@@ -92,11 +109,16 @@ These matter first:
 | the screen | whether 450 dpi fits the size |
 | the SIM | `LOADED` |
 
-The proof for the recovery is the next step, which goes through it: yours comes up, not Samsung's.
+The proof for the recovery is the next step, which goes through it: yours comes up, not Samsung's (so it was).
 
 ## 5. Root, after a start without it
 
-So a start that fails says which of the two it was:
+**Don't, for now: `init_boot-root.img` never got as far as Android on 2026-12-27.**
+The kernel reset within a second, over and over, and only the recovery by the keys led out of it.
+Samsung's kernel guards its own data, and the module is loaded there before anything else runs; why it dies is not known yet.
+`init_boot-samsung.img` put back, the phone started as before.
+
+Root comes after a start without it, so a start that fails says which of the two it was:
 
 ```sh
 fastboot flash init_boot init_boot-root.img

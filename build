@@ -19,6 +19,7 @@ import checks
 import ext4
 import image
 import samsung
+import superimg
 import table
 from common import HERE, Stop, config, need, run, say, sha256
 
@@ -112,6 +113,7 @@ def main():
     checks.recovery(theirs, report)
     checks.guard(e, report)
     checks.settings(e, theirs, report)
+    checks.signatures(e, report)
     checks.features(e, theirs, report)
     checks.fonts(e, cfg, report)
     checks.policy(e, theirs, secilc, work, report)
@@ -130,6 +132,14 @@ def main():
     say("The table of super, both ways on a copy")
     image_sum = sha256(system)
     table.make(theirs, system, image_sum, folder, work, report)
+
+    say("The same for the recovery's own menu, one image for Super")
+    new_table, menu = os.path.join(folder, "table.bin"), os.path.join(folder, "super-menu.img")
+    superimg.make(new_table, system, menu)
+    first, rest, leaves, _, _ = superimg.read(menu)
+    with open(new_table, "rb") as f:
+        report.ok(first == f.read() and rest == image_sum, "super-menu.img writes the new table and system, nothing else")
+    report.note("it leaves alone, in MiB: " + ", ".join(f"{a}+{n}" for a, n in leaves))
     if report.bad:
         raise Stop(f"{report.bad} BAD: no finished folder. What was made lies in {folder}, for a look alone")
 

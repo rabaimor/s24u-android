@@ -1,0 +1,13 @@
+# What to do on the running phone
+
+The image, and this page: together they give the same phone to everyone with an SM-S928B.
+A fix that the image can carry goes into the recipe instead, and its line here goes away.
+
+| What | Why | The line, in a shell of the phone | Since |
+|---|---|---|---|
+| Another app for SMS, made the default one | Google's own Messaging in this beta doesn't ask for two rights that 18 demands of an SMS app, `RECEIVE_WAP_PUSH` and `READ_CELL_BROADCASTS`. So it is never taken as the default, asks for that again and again, and an SMS that comes in may be lost (measured) | which app: not chosen yet | DP21.261204.009 |
+| Wi-Fi on | it is off after the first start | `cmd wifi set-wifi-enabled enabled`, or in the settings | DP21.261204.009 |
+
+Tried and of no use, so nobody tries it again:
+
+- `appops set com.android.messaging RECEIVE_WAP_PUSH allow`: the right hangs on the app's own list, and the line changes nothing.

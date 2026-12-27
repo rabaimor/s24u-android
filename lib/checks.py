@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import xml.etree.ElementTree as ET
 
 import bootimg
 import elf
@@ -18,6 +19,9 @@ from common import HERE
 SETTINGS = (("google", "/system/build.prop"), ("google", "/system/system_ext/etc/build.prop"),
             ("vendor", "/default.prop"), ("vendor", "/build.prop"), ("odm", "/etc/build.prop"),
             ("google", "/system/product/etc/build.prop"))
+# which app's signature gets which SELinux rights, in the order Android reads them; vendor's is ours, laid over Samsung's
+SIGNATURES = ("/system/etc/selinux/plat_mac_permissions.xml", "/system/system_ext/etc/selinux/system_ext_mac_permissions.xml",
+              "/system/product/etc/selinux/product_mac_permissions.xml", "/system/etc/s24u/vendor_mac_permissions.xml")
 
 
 class Report:
@@ -82,6 +86,25 @@ def settings(google, samsung, report):
     lost = [k for k, v in ours.items() if value.get(k) != v]
     report.ok(bool(ours) and not lost, f"{len(ours)} settings of ours hold over Samsung's" + (": lost " + ", ".join(lost) if lost else ""))
     report.note(f"adb: ro.adb.secure={value.get('ro.adb.secure')}, persist.sys.usb.config={value.get('persist.sys.usb.config')}")
+
+
+def signatures(google, report):
+    """Does Android take these lists? One entry with no right of its own, or one signature
+    named twice, and it refuses them all, and the start with them (SELinuxMMAC.java)."""
+    count, seen, odd = 0, {}, []
+    for path in SIGNATURES:
+        if not google.exists(path):
+            continue
+        for entry in ET.fromstring(google.read(path)).iter("signer"):
+            count += 1
+            keys = frozenset(filter(None, [entry.get("signature"), *(c.get("signature") for c in entry.findall("cert"))]))
+            what = f"{os.path.basename(path)}, entry {count}"
+            if not keys or entry.find("seinfo") is None:
+                odd.append(what + " gives no right of its own")
+            if keys in seen:
+                odd.append(f"{what} names the same signature as {seen[keys]}")
+            seen[keys] = what
+    report.ok(count > 0 and not odd, f"Android takes all {count} entries of its lists of signatures" + (": " + "; ".join(odd[:5]) if odd else ""))
 
 
 def features(google, samsung, report):
