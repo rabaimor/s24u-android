@@ -18,7 +18,7 @@ Nothing of Samsung's or Google's is in here: the build reads both out of the fil
 
 ## What you need
 
-- An SM-S928B whose bootloader is unlocked, and [docs/lock.md](docs/lock.md) read, since some things lock and erase it again.
+- An SM-S928B whose bootloader is unlocked, [as this guide does it](https://github.com/rabaimor/s24u-unlock), and [docs/lock.md](docs/lock.md) read, since some things lock and erase it again.
 - A recovery that offers fastbootd or a root shell, and that formats the data.
 - Google's zip: "ARM64", from https://developer.android.com/topic/generic-system-image/releases
 - Samsung's firmware for the very build that is on the phone, the whole zip.
@@ -107,5 +107,17 @@ The same files in give the same image out, to the byte.
 | [AGENTS.md](AGENTS.md) | the rules every change follows |
 | `root/` | the root's module: a patch over SukiSU Nova's source, and its build |
 | `lib/` | the build's parts, each with its use in its first lines |
+
+## From others
+
+- **debug-deng** wrote the patch that lets KernelSU run under Samsung's hypervisor, for a Galaxy Z Fold 6: https://github.com/debug-deng/ksu-f956b. `root/samsung.patch` is that patch, fitted to SukiSU Nova, with two additions of ours.
+- **KernelSU** and **SukiSU Nova**, the root itself.
+- **TrebleDroid**, who reported the codec service that Samsung's lists of system calls would kill.
+- **Exynoobs**, whose LineageOS for this phone names what a plain Android lacks on it, and **josephspurrier**, whose Android 17 on a Galaxy A53 needed the same empty `/efs`.
+
+## Licence
+
+GPL-3.0 or later, in [LICENSE](LICENSE): use it, change it, pass it on, and what you pass on stays open.
+`root/samsung.patch` changes GPL-2.0 code of the kernel's side of KernelSU and stays under that licence.
 
 This is not made or endorsed by Google or Samsung.
