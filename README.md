@@ -99,6 +99,7 @@ The same files in give the same image out, to the byte.
 
 | Path | What it is |
 |---|---|
+| [docs/from-new.md](docs/from-new.md) | the whole way, from a new phone to this one |
 | [docs/flash.md](docs/flash.md) | onto the phone, the first start, the way back |
 | [docs/lock.md](docs/lock.md) | what locks and erases an unlocked S24 Ultra again |
 | [docs/losses.md](docs/losses.md) | what One UI has and this lacks, and what brings it back |

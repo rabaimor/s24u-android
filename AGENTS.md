@@ -13,6 +13,7 @@ Read before changing anything here.
 - **A check that can't run is a BAD,** never a silent skip. A known exception is written down with its reason, as in `recipe/loose-ends.txt`.
 - **A claim says how it is known:** measured on the phone or on the files, read in a source, reported by others, or inferred.
 - **No path, host or name of anyone's setup** outside `config`, which git doesn't track.
+- **[docs/from-new.md](docs/from-new.md) stays true:** it is the whole way from a new phone to this state. A change to any step, here, in the unlock guide or in `s24u-orangefox`, is held against it in the same go.
 - **Small files,** each opening with what it is for.
 
 ## A new image of Google's
