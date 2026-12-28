@@ -1,10 +1,33 @@
 # s24u-android
 
-The newest Android, straight from Google, for the Galaxy S24 Ultra, SM-S928B.
-One command turns Google's generic image and Samsung's firmware into a folder that is ready for the phone, and checks it first.
+Android 18, straight from Google, on the Galaxy S24 Ultra, SM-S928B: no One UI, and root if you want it.
 
-**Where it stands, 2026-12-27:** Android 18 Beta 2 (DP21.261204.009) over One UI 8.5 of July 2026 (S928BXXS6DZG1) runs on an SM-S928B since that day, with root.
-The camera's pictures are not right yet; what else a plain Android lacks stands in [docs/losses.md](docs/losses.md).
+**It's a recipe, not a download.** Google's and Samsung's files aren't mine to pass on, so you download both, and one command turns them into an image for your phone and checks it first.
+
+**Where it stands, 2026-12-28:** Android 18 Beta 2 (DP21.261204.009) runs on my phone since 2026-12-27, over One UI 8.5's drivers of July 2026 (S928BXXS6DZG1).
+That is one phone and one Samsung build, and a beta of Android.
+
+| Works | Not yet |
+|---|---|
+| Calls, and sending an SMS | **The camera:** every lens is there, but the pictures are too bad to use |
+| 5G registers, Wi-Fi finds networks, Bluetooth stays on | Automatic brightness; by hand it works |
+| The screen at its full resolution, the lock screen, custom fonts | Calls over 4G and Wi-Fi |
+| Root from the first moment of the start | Google's Messages app: an SMS that comes in may be lost, so use another one |
+| | e-SIM, and everything that is One UI's own, such as DeX and Samsung Wallet |
+
+The fingerprint reader, GPS, NFC and the S Pen are found by Android, but nobody has tried them yet.
+The whole list, with what could bring each part back, is [docs/losses.md](docs/losses.md).
+
+## Before you start
+
+- **Everything on the phone is erased once,** when its data is formatted.
+- **The phone must be unlocked,** [as my guide does it](https://github.com/rabaimor/s24u-unlock).
+- **One wrong flash locks it again and erases it:** never flash a Samsung package with its `BL` file, and never take a Samsung update. [docs/lock.md](docs/lock.md) has the rest, read it first.
+- Google Wallet and some banking apps refuse an unlocked phone.
+- You build it on Linux, in a terminal.
+
+Coming from a new phone? [docs/from-new.md](docs/from-new.md) is the whole way in ten steps.
+Stuck, or did it work on yours? [Open an issue](https://github.com/rabaimor/s24u-android/issues).
 
 ## What it is
 
@@ -18,8 +41,8 @@ Nothing of Samsung's or Google's is in here: the build reads both out of the fil
 
 ## What you need
 
-- An SM-S928B whose bootloader is unlocked, [as this guide does it](https://github.com/rabaimor/s24u-unlock), and [docs/lock.md](docs/lock.md) read, since some things lock and erase it again.
-- A recovery that offers fastbootd or a root shell, and that formats the data.
+- An unlocked SM-S928B.
+- A recovery that offers fastbootd or a root shell, and that formats the data. [OrangeFox for this phone](https://github.com/rabaimor/s24u-orangefox/releases/latest) is what I used, ready to flash.
 - Google's zip: "ARM64", from https://developer.android.com/topic/generic-system-image/releases
 - Samsung's firmware for the very build that is on the phone, the whole zip.
 - A Linux computer with 40 GB free, Python 3.12, and these programs:
@@ -75,8 +98,8 @@ Once the phone runs, `./look` asks it what works and what doesn't, and `./compar
 - **A guard.** An unlocked S24 Ultra hangs on one partition, `toolsfv`. That one and the bootloader's others turn read-only at every start, and a change of it sets off a notification while there is time to put it back.
 - **The root,** if you want it: SukiSU Nova, its module built with [a patch](root/samsung.patch) for Samsung's kernel, since the released one resets this phone. A service loads it in the first moment of Android's `init`, before anything of Android's own runs, so it counts as a full boot root; a start with it that doesn't hold is followed by one without it, which says so.
 - **The phone's front:** where the fingerprint reader and the camera's hole are. Without it the lock screen's clock and notifications lie over each other.
-- **Your fonts,** if you name a folder of them: your text font for the interface, for programs that name none and for terminals, your emoji before Google's. Google's fonts stay behind both, for every character yours lack.
-- **Your choices:** adb open from the first start, and a `/data` that is never encrypted.
+- **Custom fonts, optional:** a folder with a text font and an emoji font replaces Google's in the interface, in apps and in terminals. Google's stay in as the fallback for missing characters.
+- **Two more options:** adb open from the first start, and a `/data` that is never encrypted. Both make a broken start easier to repair, and both let anyone holding the phone read it.
 - **A few policy rules,** so that Android's `init` may lay a file and a folder over the vendor half, which itself is never written, and so that the guard and the root's loader have a domain of their own.
 
 Nothing of Google's is removed.
@@ -88,7 +111,7 @@ Nothing of Google's is removed.
 - Every program of Samsung's finds every library and function it asks for.
 - Google's side still carries what a vendor half of Android 14 needs.
 - Our settings hold over Samsung's, and nothing writes the recovery.
-- Every font Android's two lists name is there and opens, every family draws letters, and with your fonts in, no character of Google's is lost.
+- Every font Android's two lists name is there and opens, every family draws letters, and with custom fonts in, no character of Google's is lost.
 - The root's module is the one with the patch and finds every function it needs in Samsung's kernel; the guard finds its programs, and our services their domain.
 - Android still knows every setting laid over its own.
 - The new layout of the phone's `super` partition, tried twice on a copy and read back whole.
