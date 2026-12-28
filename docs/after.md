@@ -7,6 +7,7 @@ A fix that the image can carry goes into the recipe instead, and its line here g
 |---|---|---|---|
 | Another app for SMS, made the default one | Google's own Messaging in this beta doesn't ask for two rights that 18 demands of an SMS app, `RECEIVE_WAP_PUSH` and `READ_CELL_BROADCASTS`. So it is never taken as the default, asks for that again and again, and an SMS that comes in may be lost (measured) | which app: not chosen yet | DP21.261204.009 |
 | Wi-Fi on | it is off after the first start | `cmd wifi set-wifi-enabled enabled`, or in the settings | DP21.261204.009 |
+| With the root: a script that keeps the manager's list of apps true | SukiSU Nova v3.0.0 isn't told of newly installed apps (measured), [#1104](https://github.com/SukiSU-Nova/SukiSU-Nova/pull/1104) | [flash.md](flash.md), section 5; not needed once a release has the fix | SukiSU Nova v3.0.0 |
 
 Tried and of no use, so nobody tries it again:
 

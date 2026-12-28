@@ -4,8 +4,13 @@ Android 18, straight from Google, on the Galaxy S24 Ultra, SM-S928B: no One UI, 
 
 **It's a recipe, not a download.** Google's and Samsung's files aren't mine to pass on, so you download both, and one command turns them into an image for your phone and checks it first.
 
-**Where it stands, 2026-12-28:** Android 18 Beta 2 (DP21.261204.009) runs on my phone since 2026-12-27, over One UI 8.5's drivers of July 2026 (S928BXXS6DZG1).
+**Where it stands, 2026-12-29:** Android 18 Beta 2 (DP21.261204.009) runs on my phone since 2026-12-27, over One UI 8.5's drivers of July 2026 (S928BXXS6DZG1).
 That is one phone and one Samsung build, and a beta of Android.
+
+**New since 2026-12-28:**
+
+- **Root:** SukiSU's list of apps missed newly installed ones. I offered the fix to SukiSU ([#1104](https://github.com/SukiSU-Nova/SukiSU-Nova/pull/1104)), and until it is released, a small script here works around it: [docs/flash.md](docs/flash.md), section 5.
+- **A kernel of my own** runs on my phone since that day: 6.1.187, with SukiSU built in. It isn't part of this recipe, which keeps Samsung's.
 
 | Works | Not yet |
 |---|---|
@@ -128,7 +133,7 @@ The same files in give the same image out, to the byte.
 | [docs/losses.md](docs/losses.md) | what One UI has and this lacks, and what brings it back |
 | [docs/how.md](docs/how.md) | what was read and measured, and where others got |
 | [AGENTS.md](AGENTS.md) | the rules every change follows |
-| `root/` | the root's module: a patch over SukiSU Nova's source, and its build |
+| `root/` | the root's module: a patch over SukiSU Nova's source, and its build; and the script that keeps its manager's list true |
 | `lib/` | the build's parts, each with its use in its first lines |
 
 ## From others

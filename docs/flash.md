@@ -129,6 +129,17 @@ adb shell su -c s24u-root
 | `root` | `loaded, version 35000` |
 | `note` | `none`, a minute after the start |
 
+An app without root can't ask for it: it finds no `su` at all and says so. Root is given to it first, in the manager's Superuser list.
+That list goes stale in v3.0.0: an app installed while the manager runs is missing until the manager is force-stopped, since Android doesn't tell it of the new app (measured). The fix is offered to SukiSU Nova as [#1104](https://github.com/SukiSU-Nova/SukiSU-Nova/pull/1104).
+Until a release has it, a small script closes the manager in the background whenever an app came or went:
+
+```sh
+adb push root/nova-refresh.sh /data/local/tmp/
+adb shell "su -c 'mkdir -p /data/adb/service.d; cp /data/local/tmp/nova-refresh.sh /data/adb/service.d/; chmod 755 /data/adb/service.d/nova-refresh.sh; /data/adb/service.d/nova-refresh.sh'"
+```
+
+It runs at once (done), and SukiSU starts it again at every boot (read).
+
 The guard of the bootloader's partitions runs at every start, with the root or without ([lock.md](lock.md)); to ask it takes the root.
 See that it is right, now and after every new image:
 
