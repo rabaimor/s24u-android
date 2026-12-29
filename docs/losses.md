@@ -10,6 +10,7 @@ Google's Android over Samsung's vendor half, part by part.
 | Calls | work (measured); over which network is not known yet | |
 | Calls over 4G and Wi-Fi | lost: Samsung's part for them is a One UI app (read) | LineageOS's open IMS, built in as a system app |
 | SMS | sending works, from the phone app (measured); Google's own Messaging app doesn't | another app: [after.md](after.md) |
+| USB drives, hubs, ethernet by USB | a card reader and ethernet on a hub work (measured) once the kernel gets One UI's word for "unlocked" | a line of the recipe |
 | Bluetooth | on and stable since LE Audio is off (measured); sound not tried yet | |
 | Fingerprint | its menu is in the recipe; enrolling failed on an S24+; the reader lies at x 572 to 868, y 2239 to 2535 of the 1440 by 3120 glass (measured) | LineageOS's own service |
 | Automatic brightness | none; by hand works | LineageOS's file for this panel |

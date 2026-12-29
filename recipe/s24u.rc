@@ -10,6 +10,12 @@ on early-init
     # it would put Samsung's own recovery back at every start
     stop vendor_flash_recovery
 
+# USB drives, hubs and keyboards. Samsung's kernel waits for One UI to report
+# the screen lock; about 12 s without a word, and it blocks every USB device.
+# This is One UI's own word for "unlocked" (docs/how.md).
+on boot
+    write /sys/class/usb_notify/usb_control/usb_sl SUNNY_WORK_MODE
+
 # Our own services, in a domain of their own, u:r:s24u:s0 of policy.cil.
 # The guard of what the phone starts from, /system/bin/s24u-guard
 service s24u-guard /system/bin/s24u-guard start

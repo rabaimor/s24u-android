@@ -1,6 +1,8 @@
 ; s24u: init may lay a file and a folder over vendor's
 (allow init vendor_configs_file (file (mounton)))
 (allow init vendor_configs_file (dir (mounton)))
+; s24u: init may tell Samsung's kernel that USB devices are welcome
+(allow init sysfs_usb (file (write open)))
 ; s24u: a domain for our own services, the guard and what loads the root. Only
 ; init can start something in it. It is refused nothing, only noted, since the
 ; load of a module asks for rights that no domain of Google's has together

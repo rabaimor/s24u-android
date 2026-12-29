@@ -9,6 +9,7 @@ That is one phone and one Samsung build, and a beta of Android.
 
 **New since 2026-12-28:**
 
+- **USB:** drives, hubs and ethernet adapters work. Samsung's kernel blocked them, since it waits for a word from One UI; the recipe now gives it. On an image built earlier, one line with the root does the same: [docs/after.md](docs/after.md).
 - **Root:** SukiSU's list of apps missed newly installed ones. I offered the fix to SukiSU ([#1104](https://github.com/SukiSU-Nova/SukiSU-Nova/pull/1104)), and until it is released, a small script here works around it: [docs/flash.md](docs/flash.md), section 5.
 - **A kernel of my own** runs on my phone since that day: 6.1.187, with SukiSU built in. It isn't part of this recipe, which keeps Samsung's.
 
