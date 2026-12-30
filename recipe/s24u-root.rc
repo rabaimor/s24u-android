@@ -17,19 +17,11 @@ service s24u-root-after /system/bin/s24u-root after
 on early-init
     start s24u-root
 
-# its stages, as its own start has them, in the domain it brings along
+# Its tool, into /data/adb. The stages of the start, post-fs-data, services and
+# boot-completed, the module adds to init.rc by itself: a line of ours for them
+# would run every script and module of the root twice (measured).
 on post-fs-data && property:s24u.root=in
     exec u:r:ksu:s0 root -- /system/etc/s24u/ksud install
-    exec u:r:ksu:s0 root -- /data/adb/ksud post-fs-data
-
-on nonencrypted && property:s24u.root=in
-    exec u:r:ksu:s0 root -- /data/adb/ksud services
-
-on property:vold.decrypt=trigger_restart_framework && property:s24u.root=in
-    exec u:r:ksu:s0 root -- /data/adb/ksud services
-
-on property:sys.boot_completed=1 && property:s24u.root=in
-    exec u:r:ksu:s0 root -- /data/adb/ksud boot-completed
 
 on property:sys.boot_completed=1
     start s24u-root-after

@@ -1,0 +1,6 @@
+# The side button: services.jar sets a property at a double press and at a hold.
+on property:sys.s24u.button.double=*
+    exec_background u:r:ksu:s0 root -- /system/bin/sh /system/etc/s24u/button.sh double
+
+on property:sys.s24u.button.hold=*
+    exec_background u:r:ksu:s0 root -- /system/bin/sh /system/etc/s24u/button.sh hold

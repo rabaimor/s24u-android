@@ -7,6 +7,8 @@ on early-init
     mount none /system/etc/s24u/seccomp_policy /vendor/etc/seccomp_policy bind
     # which app's signature gets which SELinux rights, less what 18 refuses
     mount none /system/etc/s24u/vendor_mac_permissions.xml /vendor/etc/selinux/vendor_mac_permissions.xml bind
+    # Samsung's camera provider, which lists every lens to every app (lib/camera.py)
+    mount none /system/etc/s24u/libsamsungcamerahwl_impl.so /vendor/lib64/libsamsungcamerahwl_impl.so bind
     # it would put Samsung's own recovery back at every start
     stop vendor_flash_recovery
 

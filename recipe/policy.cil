@@ -1,6 +1,8 @@
 ; s24u: init may lay a file and a folder over vendor's
 (allow init vendor_configs_file (file (mounton)))
 (allow init vendor_configs_file (dir (mounton)))
+; s24u: and over one library, Samsung's camera provider
+(allow init vendor_file (file (mounton)))
 ; s24u: init may tell Samsung's kernel that USB devices are welcome
 (allow init sysfs_usb (file (write open)))
 ; s24u: a domain for our own services, the guard and what loads the root. Only

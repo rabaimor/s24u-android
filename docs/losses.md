@@ -13,13 +13,14 @@ Google's Android over Samsung's vendor half, part by part.
 | USB drives, hubs, ethernet by USB | a card reader and ethernet on a hub work (measured) once the kernel gets One UI's word for "unlocked" | a line of the recipe |
 | Bluetooth | on and stable since LE Audio is off (measured); sound not tried yet | |
 | Fingerprint | its menu is in the recipe; enrolling failed on an S24+; the reader lies at x 572 to 868, y 2239 to 2535 of the 1440 by 3120 glass (measured) | LineageOS's own service |
-| Automatic brightness | none; by hand works | LineageOS's file for this panel |
+| Automatic brightness | works, with LineageOS's curve for this panel (measured: the sensor reads the light and the screen follows; how well it suits is a matter of use) | nothing needed |
 | 120 Hz | the panel offers it (read); maybe not the default | one setting |
 | Size of everything on screen | right, 600 dpi by the recipe (measured) | nothing needed |
 | Double tap to wake | lost (reported) | one write by root |
 | Always-on display | off | one setting in an overlay |
 | S Pen | writes as a pen (inferred); its button's gestures lost | LineageOS's `SPenActions` |
-| Camera | every lens is there, and Android's plain app takes pictures of a quality too bad to use (measured) | open: Samsung's own camera app and Expert RAW |
+| Camera | with `ALL_LENSES`, a camera app reaches the main, the ultrawide and both telephoto lenses, RAW on each, 4K video and slow motion (measured, with a port of Google's camera app); without it, and in Android's plain app, one camera with one button | an app that can use them; which lenses an app shows is its own matter |
+| Samsung's own camera modes: 200 MP, Log, its processing | lost with One UI's apps (read: the driver offers 200 MP to Samsung's app alone) | open: Expert RAW and Samsung's camera app, which look for One UI's code |
 | e-SIM | lost | OpenEUICC and LineageOS's slot switcher |
 | Reverse wireless charging | its switch is gone | one write by root |
 | Google Wallet, some banks | refuse an unlocked phone | nothing sure |

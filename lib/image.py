@@ -12,6 +12,8 @@ import stat
 import tempfile
 import zipfile
 
+import apk
+import camera
 import ext4
 import fonts
 import overlay
@@ -20,13 +22,21 @@ from common import HERE, Stop, run
 SYSTEM = b"u:object_r:system_file:s0\0"
 VENDOR = b"u:object_r:vendor_configs_file:s0\0"
 ROOTFS = b"u:object_r:rootfs:s0\0"
+LIBRARY = b"u:object_r:vendor_file:s0\0"
 DATE = "20090101000000"             # what Google's own files carry
 CALL = re.compile(rb"^([a-z0-9_]+):", re.M)
 
 # whose settings an overlay in recipe/overlay lies over: the file's name, and that package
 LAID_OVER = {"android": "/system/framework/framework-res.apk"}
 
-# body is None for a folder; replaces says that Google has a file of that name
+SYSTEMUI = "/system/system_ext/priv-app/SystemUI"
+SERVICES = "/system/framework/services.jar"
+# the line of recipe/s24u-root.rc that the writable system's step comes after: it brings dmctl's rights
+ROOT_STARTED = b"    exec u:r:ksu:s0 root -- /system/etc/s24u/ksud install\n"
+LIFT = b"    exec_background u:r:ksu:s0 root -- /system/bin/sh /system/etc/s24u/system-rw.sh\n"
+
+# body is None for a folder; replaces says that Google has a file of that name.
+# mode 0 takes it out of Google's image.
 Item = collections.namedtuple("Item", "path body mode uid gid label replaces")
 
 
@@ -54,6 +64,32 @@ def _added(old, new, what):
     if twice:
         raise Stop(f"{what} holds already: {', '.join(twice)}; take it out of recipe/ if it says the same")
     return old.rstrip(b"\n") + b"\n" + new
+
+
+def _instead(old, lines, what):
+    """Google's file with other values on lines it has: {key: value}."""
+    for key, value in lines.items():
+        old, n = re.subn(rb"(?m)^" + re.escape(key) + rb"=.*$", key + b"=" + value, old)
+        if n != 1:
+            raise Stop(f"{what} has {n} lines for {key.decode()}, not one")
+    return old
+
+
+def _names(google, settings):
+    """The phone's own name for ALL_LENSES, in Google's two files of settings: (system's, product's).
+
+    Camera apps know the phone by its model. The maker stays Google's "unknown": with
+    "samsung" there, Samsung's apps look for One UI's code and crash (measured, the
+    plugin of a Galaxy Watch). The system's brand is read by Samsung's camera
+    provider, which loads its picture processing only for "samsung"."""
+    was = re.search(rb"(?m)^ro\.product\.build\.fingerprint=(.+)$", settings)
+    if not was:
+        raise Stop("Google's product settings name no build")
+    system = _instead(google.read("/system/build.prop"), {b"ro.product.system.brand": b"samsung"}, "Google's settings")
+    # Android would make the build's name anew, out of the phone's, at each start
+    keep = b"\n# s24u: the build's name stays Google's, whatever the phone's\nro.build.fingerprint=" + was[1] + b"\n"
+    return (_added(system, keep, "Google's settings"),
+            _instead(settings, {b"ro.product.product.model": b"SM-S928B", b"ro.product.product.device": b"e3q"}, "Google's product settings"))
 
 
 def _plain(fstab):
@@ -120,7 +156,32 @@ def _overlay(cfg, google, values, target):
         return overlay.make(cfg.get("AAPT2") or "aapt2", f.name, values, target, os.path.join(cfg["WORK"], "keys"))
 
 
-def changes(cfg, google, samsung):
+def _left_edge(cfg, google, work):
+    """SystemUI with the recipe's patch, and without the code compiled from the old one."""
+    path = SYSTEMUI + "/SystemUI.apk"
+    old, mode, uid, gid, label = google.entry(path)
+    body = apk.patched(cfg, old, os.path.join(HERE, "recipe", "systemui-left-edge.patch"), work)
+    items = [Item(path, body, mode, uid, gid, label, True)]
+    # Android refuses compiled code that doesn't fit the package, and makes its
+    # own again in /data; deepest first, so each folder is empty when its turn comes
+    for gone, _ in sorted(google.find("^" + SYSTEMUI + "/oat(/|$)"), reverse=True):
+        folder = stat.S_ISDIR(google.entry(gone)[1])
+        items.append(Item(gone, None if folder else b"", 0, 0, 0, b"", True))
+    return items
+
+
+def _side_button(cfg, google, work):
+    """Android's core with the recipe's patch, without the code compiled from the old one and its checksums."""
+    old, mode, uid, gid, label = google.entry(SERVICES)
+    body = apk.patched(cfg, old, os.path.join(HERE, "recipe", "services-side-button.patch"), work)
+    items = [Item(SERVICES, body, mode, uid, gid, label, True)]
+    gone = [p for p, _ in google.find(r"^/system/framework/(services\.jar\.fsv_meta|oat/arm64/services\.(art|odex|vdex)(\.fsv_meta)?)$")]
+    if not any(p.endswith(".odex") for p in gone):
+        raise Stop("the compiled code of services.jar is not where it was")
+    return items + [Item(p, b"", 0, 0, 0, b"", True) for p in sorted(gone)]
+
+
+def changes(cfg, google, samsung, work):
     items = []
 
     def folder(path, label, mode=0o040755):
@@ -138,7 +199,12 @@ def changes(cfg, google, samsung):
     folder("/efs", ROOTFS, 0o040771)
     # settings: the last file init reads, so ours hold over Samsung's vendor
     props = (recipe("adb-open.prop") if cfg["ADB_OPEN"] else b"") + recipe("product.prop")
-    add("/system/product/etc/build.prop", props, "Google's product settings")
+    path = "/system/product/etc/build.prop"
+    settings, *kind = google.entry(path)
+    if cfg["ALL_LENSES"]:
+        system, settings = _names(google, settings)
+        items.append(Item("/system/build.prop", system, *google.entry("/system/build.prop")[1:], True))
+    items.append(Item(path, _added(settings, props, "Google's product settings"), *kind, True))
     add("/system/etc/selinux/plat_sepolicy.cil", recipe("policy.cil"), "Google's policy")
     # what lies over Samsung's vendor, laid there by init from s24u.rc
     rc = recipe("s24u.rc")
@@ -147,6 +213,10 @@ def changes(cfg, google, samsung):
         new("/system/etc/s24u/fstab.qcom", _plain(samsung.read("vendor", "/etc/fstab.qcom")), VENDOR)
     else:
         rc = b"\n".join(x for x in rc.split(b"\n") if b"fstab.qcom" not in x and b"without encryption" not in x)
+    if cfg["ALL_LENSES"]:
+        new(camera.OURS, camera.every_lens(samsung.read("vendor", camera.LIBRARY)), LIBRARY)
+    else:
+        rc = b"\n".join(x for x in rc.split(b"\n") if b"samsungcamerahwl" not in x and b"every lens" not in x)
     lists = _signatures(samsung.read("vendor", "/etc/selinux/vendor_mac_permissions.xml"))
     new("/system/etc/s24u/vendor_mac_permissions.xml", lists, VENDOR)
     folder("/system/etc/s24u/seccomp_policy", VENDOR)
@@ -161,7 +231,17 @@ def changes(cfg, google, samsung):
         if cfg["ROOT_SHELL"]:
             script = script.replace(b"\nSHELL_TOO= ", b"\nSHELL_TOO=allow_shell=1 ", 1)
         new("/system/bin/s24u-root", script, SYSTEM, 0o100755, 2000)
-        new("/system/etc/init/s24u-root.rc", recipe("s24u-root.rc"), SYSTEM)
+        start = recipe("s24u-root.rc")
+        if cfg["SYSTEM_RW"]:
+            if start.count(ROOT_STARTED) != 1:
+                raise Stop("recipe/s24u-root.rc has no single line for the root's install")
+            start = start.replace(ROOT_STARTED, ROOT_STARTED + LIFT)
+            new("/system/etc/s24u/system-rw.sh", recipe("system-rw.sh"), SYSTEM, 0o100755)
+        new("/system/etc/init/s24u-root.rc", start, SYSTEM)
+        if cfg["SIDE_BUTTON"]:
+            items += _side_button(cfg, google, work)
+            new("/system/etc/init/s24u-button.rc", recipe("s24u-button.rc"), SYSTEM)
+            new("/system/etc/s24u/button.sh", recipe("s24u-button.sh"), SYSTEM, 0o100755)
         for name, mode in (("ksud", 0o100755), ("kernelsu.ko", 0o100644)):
             with open(os.path.join(cfg["ROOT"], name), "rb") as f:
                 new("/system/etc/s24u/" + name, f.read(), SYSTEM, mode)
@@ -170,6 +250,8 @@ def changes(cfg, google, samsung):
         name = "S24u" + "".join(x.capitalize() for x in target.split("."))
         folder("/system/product/overlay/" + name, SYSTEM)
         new(f"/system/product/overlay/{name}/{name}.apk", _overlay(cfg, google, values, target), SYSTEM)
+    if cfg["LEFT_EDGE_RECENTS"]:
+        items += _left_edge(cfg, google, work)
     # your fonts, and Android's two lists of fonts with them in
     files, lists = fonts.changes(cfg, google)
     for path, body in files:
@@ -186,6 +268,9 @@ def apply(image, items, work):
         label = os.path.join(work, f"{n}.label")
         with open(label, "wb") as f:
             f.write(i.label)
+        if not i.mode:
+            lines.append(f"{'rmdir' if i.body is None else 'rm'} {i.path}")
+            continue
         if i.body is None:
             lines.append(f"mkdir {i.path}")
         else:
@@ -205,16 +290,20 @@ def apply(image, items, work):
     run(["debugfs", "-w", "-f", script, image], log=os.path.join(work, "changes.log"))
     e = ext4.Ext4(image)
     for i in items:
-        if not e.exists(i.path) or e.entry(i.path) != (i.body or b"", i.mode, i.uid, i.gid, i.label):
+        if not i.mode:
+            if e.exists(i.path):
+                raise Stop(f"{i.path} is still there; the words of debugfs are in {work}/changes.log")
+        elif not e.exists(i.path) or e.entry(i.path) != (i.body or b"", i.mode, i.uid, i.gid, i.label):
             raise Stop(f"{i.path} reads back different; the words of debugfs are in {work}/changes.log")
     print(f"   {len(items)} entries written, each read back the same")
 
 
 def compare(before, after, items):
     """Nothing but the list may differ from Google's image: raises on anything else."""
-    wanted = {i.path: i for i in items}
+    wanted = {i.path: i for i in items if i.mode}
+    taken = {i.path for i in items if not i.mode}
     parents = {os.path.dirname(i.path) for i in items}
-    gone = sorted(before.keys() - after.keys())
+    gone = before.keys() - after.keys()
     new = after.keys() - before.keys()
     changed = set()
     for path in before.keys() & after.keys():
@@ -224,7 +313,7 @@ def compare(before, after, items):
         if path in parents and stat.S_ISDIR(int(before[path][0], 8)) and before[path][:3] + before[path][6:] == after[path][:3] + after[path][6:]:
             continue
         changed.add(path)
-    if gone or new != {p for p, i in wanted.items() if not i.replaces} or changed != {p for p, i in wanted.items() if i.replaces}:
+    if gone != taken or new != {p for p, i in wanted.items() if not i.replaces} or changed != {p for p, i in wanted.items() if i.replaces}:
         odd = sorted((new | changed) ^ set(wanted))
-        raise Stop(f"the image differs from Google's by more than the recipe: gone {gone[:5]}, unexpected {odd[:5]}")
-    return f"{len(before)} entries of Google's: {len(changed)} changed, {len(new)} added, the rest the same in content, owner, rights, date and label"
+        raise Stop(f"the image differs from Google's by more than the recipe: gone {sorted(gone ^ taken)[:5]}, unexpected {odd[:5]}")
+    return f"{len(before)} entries of Google's: {len(changed)} changed, {len(new)} added, {len(gone)} taken out, the rest the same in content, owner, rights, date and label"

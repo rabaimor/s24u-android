@@ -14,8 +14,10 @@ MIB = 1 << 20
 EPOCH = "1230768000"
 DATES = {"SOURCE_DATE_EPOCH": EPOCH, "E2FSCK_TIME": EPOCH}
 
-PATHS = ("FIRMWARE", "WORK", "ROOT", "SECILC", "AAPT2", "ADB", "FONTS")
-CHOICES = ("ADB_OPEN", "DATA_PLAIN", "ROOT_SHELL")
+PATHS = ("FIRMWARE", "WORK", "ROOT", "SECILC", "AAPT2", "ADB", "FONTS", "APKTOOL", "JAVA")
+CHOICES = ("ADB_OPEN", "DATA_PLAIN", "ROOT_SHELL", "SYSTEM_RW", "LEFT_EDGE_RECENTS", "SIDE_BUTTON", "ALL_LENSES")
+PATCHES = ("LEFT_EDGE_RECENTS", "SIDE_BUTTON")       # choices that change Google's code, with apktool
+OF_THE_ROOT = ("ROOT_SHELL", "SYSTEM_RW", "SIDE_BUTTON")     # choices that mean nothing without it
 
 
 class Stop(Exception):
@@ -26,12 +28,12 @@ def say(text):
     print(f"\n## {text}  ({time.strftime('%H:%M:%S')})", flush=True)
 
 
-def run(args, log=None, ok=(0,)):
+def run(args, log=None, ok=(0,), env=None):
     """Shows a command, runs it, keeps its words in "log", stops when it fails."""
     args = [str(a) for a in args]
     print("   $ " + shlex.join(args), flush=True)
     r = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                       text=True, errors="replace", env={**os.environ, **DATES})
+                       text=True, errors="replace", env={**os.environ, **DATES, **(env or {})})
     if log:
         with open(log, "w") as f:
             f.write(r.stdout)
@@ -76,7 +78,7 @@ def config(path):
                 raise Stop(f"{path}, line {n}: not a setting: {line}")
             c[key] = os.path.expanduser(value)
     for key in CHOICES:
-        if key == "ROOT_SHELL" and not c.get("ROOT"):
+        if key in OF_THE_ROOT and not c.get("ROOT"):
             c[key] = "no"
         if c.get(key) not in ("yes", "no"):
             raise Stop(f"{path}: {key} is yes or no, and it is yours to choose; config.default says what each means")

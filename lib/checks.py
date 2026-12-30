@@ -2,14 +2,18 @@
 
 Each check answers a question the first start would otherwise answer on the
 phone. One BAD, and the build leaves no finished folder."""
+import io
 import json
 import os
 import re
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
+import zipfile
 
+import apk
 import bootimg
+import camera
 import elf
 import fonts as lists
 import image as recipe
@@ -299,6 +303,53 @@ def overlays(google, cfg, report):
         named = {n for n in named if not n.split("/")[1].startswith("s24u_")}
         odd = sorted(named - has)
         report.ok(bool(named) and not odd, f"the {len(named)} settings laid over {target}'s are ones it knows" + (": not " + ", ".join(odd) if odd else ""))
+
+
+def left_edge(google, cfg, report):
+    """Is SystemUI's patched package whole, its signature still Google's, its old compiled code out?"""
+    if not cfg["LEFT_EDGE_RECENTS"]:
+        return
+    body = google.read(recipe.SYSTEMUI + "/SystemUI.apk")
+    with zipfile.ZipFile(io.BytesIO(body)) as z:
+        broken = z.testzip()
+    report.ok(broken is None and apk.signing_block(body) is not None and not google.exists(recipe.SYSTEMUI + "/oat"),
+              "SystemUI's package reads back whole, keeps Google's signing block, and its old compiled code is out")
+
+
+def side_button(google, cfg, report):
+    """Is Android's patched core whole, its old compiled code out, and does init answer what the button sets?"""
+    if not cfg["SIDE_BUTTON"]:
+        return
+    with zipfile.ZipFile(io.BytesIO(google.read(recipe.SERVICES))) as z:
+        broken, code = z.testzip(), b"".join(z.read(n) for n in z.namelist() if n.endswith(".dex"))
+    rc = google.read("/system/etc/init/s24u-button.rc")
+    said = [w for w in (b"sys.s24u.button.double", b"sys.s24u.button.hold") if w in code and w in rc]
+    old = google.exists("/system/framework/oat/arm64/services.odex")
+    report.ok(broken is None and len(said) == 2 and not old,
+              "Android's core reads back whole, sets what init listens to, and its old compiled code is out")
+
+
+def lenses(google, samsung, cfg, report):
+    """Does our copy of the camera library differ from Samsung's in two instructions alone, and is it laid over it?"""
+    if not cfg["ALL_LENSES"]:
+        return
+    ours, theirs = google.read(camera.OURS), samsung.read("vendor", camera.LIBRARY)
+    places = {i // 4 for i, (a, b) in enumerate(zip(ours, theirs)) if a != b}
+    laid = b"/vendor" + camera.LIBRARY.encode() + b" bind" in google.read("/system/etc/init/s24u.rc")
+    report.ok(laid and len(ours) == len(theirs) and len(places) == 2 and max(places) - min(places) == 1,
+              "the camera library is Samsung's but for two instructions, and init lays it over Samsung's")
+
+
+def writable(google, cfg, report):
+    """Can the step that lets system be written run, and is there no journal a crash could leave open?"""
+    if not cfg["SYSTEM_RW"]:
+        return
+    lacks = [p for p in ("sh", "dmctl", "blockdev") if not google.exists("/system/bin/" + p)]
+    report.ok(not lacks and recipe.LIFT in google.read("/system/etc/init/s24u-root.rc"),
+              "the writable system's step is in the root's start and finds its programs" + (": not " + ", ".join(lacks) if lacks else ""))
+    # COMPAT_HAS_JOURNAL: Android mounts system read-only, and there ext4 can't replay a journal
+    journal = int.from_bytes(google.pread(1024 + 92, 4), "little") & 4
+    report.ok(not journal, "system has no journal, which a start after a crash could not replay")
 
 
 def root(samsung, module, report):

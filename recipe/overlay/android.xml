@@ -18,4 +18,89 @@
     <string name="config_mainBuiltInDisplayCutout" translatable="false">M 0,0 H -9.066666666666667 V 29.86666666666667 H 9.066666666666667 V 0 H 0 Z @dp</string>
     <dimen name="status_bar_height_portrait">35.5dp</dimen>
     <dimen name="status_bar_height_landscape">35.5dp</dimen>
+    <!-- Automatic brightness. The light sensor is there; Android is only told it has none. The curve, in lux
+         and nits, and the panel's nits at each step of the backlight: LineageOS for this phone, Apache-2.0,
+         https://github.com/Exynoobs/android_device_samsung_e3q -->
+    <bool name="config_automatic_brightness_available">true</bool>
+    <integer name="config_autoBrightnessBrighteningLightDebounce">1000</integer>
+    <integer name="config_autoBrightnessDarkeningLightDebounce">2000</integer>
+    <integer-array name="config_autoBrightnessLevels">
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+        <item>5</item>
+        <item>10</item>
+        <item>15</item>
+        <item>20</item>
+        <item>25</item>
+        <item>50</item>
+        <item>100</item>
+        <item>300</item>
+        <item>500</item>
+        <item>1000</item>
+        <item>2000</item>
+        <item>3000</item>
+        <item>4000</item>
+        <item>5000</item>
+        <item>6000</item>
+        <item>7000</item>
+        <item>8000</item>
+        <item>9000</item>
+        <item>10000</item>
+        <item>12000</item>
+        <item>50000</item>
+        <item>999999</item>
+    </integer-array>
+    <integer-array name="config_autoBrightnessDisplayValuesNits">
+        <item>11</item>
+        <item>15</item>
+        <item>22</item>
+        <item>26</item>
+        <item>31</item>
+        <item>35</item>
+        <item>46</item>
+        <item>62</item>
+        <item>79</item>
+        <item>88</item>
+        <item>93</item>
+        <item>99</item>
+        <item>111</item>
+        <item>130</item>
+        <item>200</item>
+        <item>400</item>
+        <item>600</item>
+        <item>800</item>
+        <item>1000</item>
+        <item>1200</item>
+        <item>1400</item>
+        <item>1600</item>
+        <item>1800</item>
+        <item>2000</item>
+        <item>2450</item>
+        <item>2450</item>
+        <item>2450</item>
+    </integer-array>
+    <array name="config_screenBrightnessNits">
+        <item>1</item>
+        <item>4.1</item>
+        <item>62.58</item>
+        <item>344</item>
+        <item>500</item>
+        <item>624</item>
+        <item>2400</item>
+        <item>2449.5</item>
+        <item>2450</item>
+    </array>
+    <integer-array name="config_screenBrightnessBacklight">
+        <item>0</item>
+        <item>1</item>
+        <item>10</item>
+        <item>38</item>
+        <item>51</item>
+        <item>64</item>
+        <item>245</item>
+        <item>250</item>
+        <item>255</item>
+    </integer-array>
 </resources>

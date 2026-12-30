@@ -1,0 +1,85 @@
+LEFT_EDGE_RECENTS=yes. A finished back swipe from the left edge opens the recent
+apps; from the right it still goes back. Android has one gesture on both edges,
+and going back needs only one. The left edge also works where an app marks its
+edge as off limits, the home screen among them, and shows no preview of going
+back. It is a patch of SystemUI's code as apktool takes it apart: where Google's
+code around a line of it has changed, the build stops.
+
+--- stock/smali_classes2/com/android/systemui/navigationbar/gestural/DisplayBackGestureHandlerImpl$backCallback$1.smali
++++ sysui/smali_classes2/com/android/systemui/navigationbar/gestural/DisplayBackGestureHandlerImpl$backCallback$1.smali
+@@ -51,6 +51,16 @@
+ 
+     const/4 v6, 0x4
+ 
++    # s24u: from the left edge the key is the recent apps' (APP_SWITCH), not back
++    iget-object v7, p0, Lcom/android/systemui/navigationbar/gestural/DisplayBackGestureHandlerImpl$backCallback$1;->this$0:Lcom/android/systemui/navigationbar/gestural/DisplayBackGestureHandlerImpl;
++
++    iget-boolean v7, v7, Lcom/android/systemui/navigationbar/gestural/DisplayBackGestureHandlerImpl;->isOnLeftEdge:Z
++
++    if-eqz v7, :s24u_key
++
++    const/16 v6, 0xbb
++
++    :s24u_key
+     const/4 v7, 0x0
+ 
+     const/4 v8, 0x0
+@@ -81,10 +91,15 @@
+ .end method
+ 
+ .method public final setTriggerBack(Z)V
+-    .locals 0
++    .locals 1
+ 
+     iget-object p0, p0, Lcom/android/systemui/navigationbar/gestural/DisplayBackGestureHandlerImpl$backCallback$1;->this$0:Lcom/android/systemui/navigationbar/gestural/DisplayBackGestureHandlerImpl;
+ 
++    # s24u: the left edge has no back preview to tell
++    iget-boolean v0, p0, Lcom/android/systemui/navigationbar/gestural/DisplayBackGestureHandlerImpl;->isOnLeftEdge:Z
++
++    if-nez v0, :cond_0
++
+     iget-object p0, p0, Lcom/android/systemui/navigationbar/gestural/DisplayBackGestureHandlerImpl;->backGestureConfig:Lcom/android/systemui/navigationbar/gestural/BackGestureConfig;
+ 
+     check-cast p0, Lcom/android/systemui/navigationbar/gestural/EdgeBackGestureHandler;
+@@ -116,6 +131,14 @@
+ 
+     iget-object v1, v1, Lcom/android/systemui/navigationbar/gestural/EdgeBackGestureHandler;->mBackAnimation:Lcom/android/wm/shell/back/BackAnimationController$BackAnimationImpl;
+ 
++    # s24u: the left edge takes the key's way, never the back preview's
++    iget-boolean v2, v0, Lcom/android/systemui/navigationbar/gestural/DisplayBackGestureHandlerImpl;->isOnLeftEdge:Z
++
++    if-eqz v2, :s24u_right
++
++    const/4 v1, 0x0
++
++    :s24u_right
+     const/4 v2, 0x1
+ 
+     if-nez v1, :cond_0
+--- stock/smali_classes2/com/android/systemui/navigationbar/gestural/DisplayBackGestureHandlerImpl.smali
++++ sysui/smali_classes2/com/android/systemui/navigationbar/gestural/DisplayBackGestureHandlerImpl.smali
+@@ -343,6 +343,11 @@
+ 
+     if-eqz v0, :cond_0
+ 
++    # s24u: no back preview from the left edge
++    iget-boolean v1, p0, Lcom/android/systemui/navigationbar/gestural/DisplayBackGestureHandlerImpl;->isOnLeftEdge:Z
++
++    if-nez v1, :cond_0
++
+     invoke-virtual {p1}, Landroid/view/MotionEvent;->getX()F
+ 
+     move-result v1
+@@ -1588,6 +1593,12 @@
+ 
+     if-nez v3, :cond_14
+ 
++    # s24u: from the left edge the recents open everywhere, areas marked off limits included,
++    # which is the whole home screen
++    iget-boolean v3, v0, Lcom/android/systemui/navigationbar/gestural/DisplayBackGestureHandlerImpl;->isOnLeftEdge:Z
++
++    if-nez v3, :cond_14
++
+     iget-object v3, v0, Lcom/android/systemui/navigationbar/gestural/DisplayBackGestureHandlerImpl;->exclusionRegion:Landroid/graphics/Region;
+ 
+     invoke-virtual {v3, v9, v10}, Landroid/graphics/Region;->contains(II)Z

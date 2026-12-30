@@ -21,7 +21,7 @@ import image
 import samsung
 import superimg
 import table
-from common import HERE, Stop, config, need, run, say, sha256
+from common import CHOICES, HERE, PATCHES, Stop, config, need, run, say, sha256
 
 
 def setting(e, key):
@@ -68,7 +68,7 @@ def make(google_zip, theirs, size, cfg, folder, work):
     run(["e2fsck", "-fy", "-E", "unshare_blocks", system], log("unshare"), ok=(0, 1))
 
     say("The recipe")
-    items = image.changes(cfg, ext4.Ext4(system), theirs)
+    items = image.changes(cfg, ext4.Ext4(system), theirs, work)
     image.apply(system, items, work)
     return before, items
 
@@ -84,6 +84,9 @@ def main():
     cfg = config(where)
     secilc = cfg.get("SECILC") or "secilc"
     need(["lz4", "dump.erofs", "avbtool", "e2fsck", "resize2fs", "debugfs", "lpadd", "openssl", cfg.get("AAPT2") or "aapt2", secilc])
+    if any(cfg[x] for x in PATCHES):
+        tool = cfg.get("APKTOOL") or "apktool"
+        need(["git"] + ([cfg.get("JAVA") or "java"] if tool.endswith(".jar") else [tool]))
 
     theirs = samsung.get(cfg)
     size = table.room(table.old(theirs))
@@ -109,6 +112,10 @@ def main():
     checks.features(e, theirs, report)
     checks.fonts(e, cfg, report)
     checks.overlays(e, cfg, report)
+    checks.left_edge(e, cfg, report)
+    checks.side_button(e, cfg, report)
+    checks.lenses(e, theirs, cfg, report)
+    checks.writable(e, cfg, report)
     checks.policy(e, theirs, secilc, work, report)
     checks.programs(e, theirs, report)
     if cfg.get("ROOT"):
@@ -135,7 +142,7 @@ def main():
     say("Finished")
     with open(os.path.join(folder, "files.txt"), "w") as f:
         f.writelines(" ".join(str(x) for x in (*s, p)) + "\n" for p, s in after.items())
-    choices = ", ".join(f"{k}={'yes' if cfg[k] else 'no'}" for k in ("ADB_OPEN", "DATA_PLAIN", "ROOT_SHELL")) + f", root: {'in' if cfg.get('ROOT') else 'none'}, fonts: {'yours' if cfg.get('FONTS') else 'Google'}"
+    choices = ", ".join(f"{k}={'yes' if cfg[k] else 'no'}" for k in CHOICES) + f", root: {'in' if cfg.get('ROOT') else 'none'}, fonts: {'yours' if cfg.get('FONTS') else 'Google'}"
     with open(os.path.join(folder, "REPORT.txt"), "w") as f:
         f.write(f"{name}, made {time.strftime('%F %T')}\nfrom {os.path.basename(google_zip)}\nchoices: {choices}\n\n" + "\n".join(report.lines) + "\n")
     with open(os.path.join(folder, "SHA256"), "w") as f:

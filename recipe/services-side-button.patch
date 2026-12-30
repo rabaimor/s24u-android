@@ -1,0 +1,80 @@
+--- a/smali/com/android/server/GestureLauncherService.smali
++++ b/smali/com/android/server/GestureLauncherService.smali
+@@ -1475,6 +1475,31 @@
+ .method handleCameraGesture(ZI)Z
+     .locals 5
+ 
++    # s24u: the side button pressed twice (source 1) runs a script; init takes it from a property
++    and-int/lit16 v0, p2, 0xff
++
++    const/4 v1, 0x1
++
++    if-ne v0, v1, :s24u_camera
++
++    invoke-static {}, Landroid/os/SystemClock;->uptimeMillis()J
++
++    move-result-wide v0
++
++    invoke-static {v0, v1}, Ljava/lang/String;->valueOf(J)Ljava/lang/String;
++
++    move-result-object v0
++
++    const-string v1, "sys.s24u.button.double"
++
++    invoke-static {v1, v0}, Landroid/os/SystemProperties;->set(Ljava/lang/String;Ljava/lang/String;)V
++
++    const/4 v0, 0x1
++
++    return v0
++
++    :s24u_camera
++
+     .line 860
+     const-string v0, "GestureLauncher:handleCameraGesture"
+ 
+--- a/smali_classes3/com/android/server/policy/PhoneWindowManager.smali
++++ b/smali_classes3/com/android/server/policy/PhoneWindowManager.smali
+@@ -5474,6 +5474,31 @@
+ .method private powerLongPress(J)V
+     .locals 6
+ 
++    # s24u: the side button held runs a script; init takes it from a property
++    const/4 v0, 0x1
++
++    iput-boolean v0, p0, Lcom/android/server/policy/PhoneWindowManager;->mPowerKeyHandled:Z
++
++    const/16 v0, 0x2713
++
++    const-string v1, "Power - Long Press - your script"
++
++    invoke-direct {p0, v0, v1}, Lcom/android/server/policy/PhoneWindowManager;->performHapticFeedback(ILjava/lang/String;)V
++
++    invoke-static {}, Landroid/os/SystemClock;->uptimeMillis()J
++
++    move-result-wide v0
++
++    invoke-static {v0, v1}, Ljava/lang/String;->valueOf(J)Ljava/lang/String;
++
++    move-result-object v0
++
++    const-string v1, "sys.s24u.button.hold"
++
++    invoke-static {v1, v0}, Landroid/os/SystemProperties;->set(Ljava/lang/String;Ljava/lang/String;)V
++
++    return-void
++
+     .line 1512
+     invoke-direct {p0}, Lcom/android/server/policy/PhoneWindowManager;->getResolvedLongPressOnPowerBehavior()I
+ 
+--- a/smali_classes3/com/android/server/policy/PhoneWindowManager$PowerKeyRule.smali
++++ b/smali_classes3/com/android/server/policy/PhoneWindowManager$PowerKeyRule.smali
+@@ -65,7 +65,8 @@
+ 
+     const/4 v1, 0x5
+ 
+-    if-ne v0, v1, :cond_1
++    # s24u: whatever is set for a hold, it goes to powerLongPress
++    goto :cond_1
+ 
+     .line 2636
+     iget-object p0, p0, Lcom/android/server/policy/PhoneWindowManager$PowerKeyRule;->this$0:Lcom/android/server/policy/PhoneWindowManager;
